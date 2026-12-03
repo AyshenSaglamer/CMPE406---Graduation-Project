@@ -147,24 +147,8 @@ class RoleSelectionScreen extends StatelessWidget {
                 },
               ),
 
-              const SizedBox(height: 16),
-
-              // DOCTOR
-              _RoleCard(
-                icon: Icons.medical_services_rounded,
-                iconColor: const Color(0xFF168A9F),
-                iconBackground: const Color(0xFFE6F8FA),
-                title: 'Doctor',
-                description:
-                    'Monitor patients, review glucose readings and access health reports.',
-                buttonText: 'Continue as Doctor',
-                onTap: () {
-                  _openLogin(
-                    context,
-                    UserRole.doctor,
-                  );
-                },
-              ),
+              // No "Doctor" card: doctor accounts are created by an admin and
+              // used on the web panel.
 
               const SizedBox(height: 24),
 
