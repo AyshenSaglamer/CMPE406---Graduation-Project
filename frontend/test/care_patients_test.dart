@@ -10,8 +10,6 @@ import 'package:gradia/data/log_store.dart';
 import 'package:gradia/screens/care_invitations_screen.dart';
 import 'package:gradia/screens/care_patient_detail_screen.dart';
 import 'package:gradia/screens/caregiver_dashboard_screen.dart';
-import 'package:gradia/screens/doctor_dashboard_screen.dart';
-import 'package:gradia/screens/pdf_report_screen.dart';
 import 'package:gradia/services/api_client.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -187,93 +185,6 @@ void main() {
       expect(withGlucose(80).status, GlucoseStatus.inRange);
       expect(withGlucose(160).status, GlucoseStatus.inRange);
       expect(withGlucose(161).status, GlucoseStatus.high);
-    });
-  });
-
-  group('DoctorDashboardScreen', () {
-    Future<void> pump(WidgetTester tester) async {
-      tester.view.physicalSize = const Size(800, 2400);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      await tester.pumpWidget(MaterialApp(
-        home: DoctorDashboardScreen(
-          patientsStore: CarePatientsStore(api: api),
-        ),
-      ));
-      await settle(tester);
-    }
-
-    testWidgets('lists the real patients instead of sample data',
-        (tester) async {
-      backend.members = [member(7, 'Nil', 'Su'), member(8, 'Ali', 'Veli')];
-      backend.overviews = {7: overviewOf(7, glucose: 245)};
-
-      await pump(tester);
-
-      expect(find.text('Nil Su'), findsOneWidget);
-      expect(find.text('245 mg/dL'), findsOneWidget);
-      expect(find.text('High'), findsOneWidget);
-      expect(find.text('Ali Veli'), findsOneWidget);
-      expect(find.text('No readings yet'), findsOneWidget);
-      expect(find.text('Emma Wilson'), findsNothing);
-    });
-
-    testWidgets('no patients points to Invitations', (tester) async {
-      await pump(tester);
-
-      expect(find.textContaining('No patients yet'), findsOneWidget);
-      expect(find.text('Open Invitations'), findsOneWidget);
-    });
-
-    testWidgets('tapping a patient opens their real details',
-        (tester) async {
-      backend.members = [member(7, 'Nil', 'Su')];
-      backend.overviews = {7: overviewOf(7, glucose: 245)};
-
-      await pump(tester);
-      await tester.tap(find.text('Nil Su'));
-      await settle(tester);
-
-      expect(find.byType(CarePatientDetailScreen), findsOneWidget);
-      expect(find.text('2 open alerts'), findsOneWidget);
-    });
-
-    testWidgets('the Reports tab opens the patient\'s PDF / CSV report',
-        (tester) async {
-      backend.members = [
-        member(7, 'Nil', 'Su'),
-        // Shares nothing but alerts: no report to make.
-        {
-          ...member(8, 'Ali', 'Veli', glucose: false),
-          'canViewMeals': false,
-          'canViewMedications': false,
-          'canViewActivity': false,
-        },
-      ];
-      backend.overviews = {7: overviewOf(7, glucose: 245)};
-
-      await pump(tester);
-      await tester.tap(find.text('Reports'));
-      await settle(tester);
-
-      expect(find.text('Patient Reports'), findsOneWidget);
-      expect(find.textContaining('Health report as PDF or CSV'),
-          findsOneWidget);
-      expect(find.text('Ali Veli'), findsNothing);
-
-      await tester.tap(find.text('Nil Su'));
-      await settle(tester);
-
-      expect(find.byType(PdfReportScreen), findsOneWidget);
-      expect(find.byType(CarePatientDetailScreen), findsNothing);
-    });
-
-    testWidgets('Reports explains when nobody shares logs', (tester) async {
-      await pump(tester);
-      await tester.tap(find.text('Reports'));
-      await settle(tester);
-
-      expect(find.textContaining('No patients yet'), findsWidgets);
     });
   });
 

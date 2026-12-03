@@ -20,16 +20,12 @@ class _LoginScreenState extends State<LoginScreen> {
   // Disables the button while the request is running.
   bool isLoading = false;
   bool get isCaregiver => widget.role == UserRole.caregiver;
-  bool get isDoctor => widget.role == UserRole.doctor;
   String get title {
     return 'Welcome back';
   }
   String get subtitle {
     if (isCaregiver) {
       return 'Sign in to your caregiver account';
-    }
-    if (isDoctor) {
-      return 'Sign in to your doctor account';
     }
     return 'Sign in to continue managing your health';
   }
@@ -147,8 +143,6 @@ class _LoginScreenState extends State<LoginScreen> {
                   child: Icon(
                     isCaregiver
                         ? Icons.family_restroom_rounded
-                        : isDoctor
-                        ? Icons.medical_services_rounded
                         : Icons.favorite_rounded,
                     color: const Color(0xFF168AF7),
                     size: 38,
