@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gradia/screens/caregiver_dashboard_screen.dart';
-import 'package:gradia/screens/doctor_web_only_screen.dart';
+import 'package:gradia/screens/web_panel_only_screen.dart';
 import 'package:gradia/screens/role_selection_screen.dart';
 import 'package:gradia/services/auth_service.dart';
 import 'package:gradia/services/token_storage.dart';
@@ -61,7 +61,7 @@ void main() {
     expect(await authService.restoreSession(), isNotNull);
 
     // Doctors only see the web panel notice on mobile, with one button.
-    await tester.pumpWidget(const MaterialApp(home: DoctorWebOnlyScreen()));
+    await tester.pumpWidget(const MaterialApp(home: WebPanelOnlyScreen()));
     await tester.tap(find.text('Sign out'));
     await tester.pumpAndSettle();
     await expectSessionEnded();
