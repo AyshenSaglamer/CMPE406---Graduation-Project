@@ -67,7 +67,8 @@ class HealthDataAccessTest {
                 PatientDataType.ACTIVITY_LOGS, "activity",
                 PatientDataType.ALERTS, "alerts",
                 PatientDataType.REPORTS, "reports",
-                PatientDataType.REMINDERS, "medications");
+                PatientDataType.REMINDERS, "medications",
+                PatientDataType.RECOMMENDATIONS, "recommend");
 
         Map<PatientDataType, String> actual = Arrays.stream(PatientDataType.values())
                 .collect(Collectors.toMap(type -> type, PatientDataType::permission));
