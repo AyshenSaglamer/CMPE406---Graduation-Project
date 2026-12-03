@@ -40,6 +40,7 @@ import com.diamate.backend.service.GlucoseLogService;
 import com.diamate.backend.service.InsulinLogService;
 import com.diamate.backend.service.MealLogService;
 import com.diamate.backend.service.PatientService;
+import com.diamate.backend.service.RecommendationService;
 import com.diamate.backend.service.ReminderService;
 import com.diamate.backend.service.UserService;
 
@@ -60,9 +61,9 @@ class ProtectedRoutesTest {
             "POST /api/v1/auth/refresh",
             "GET /api/v1/health");
 
-    // 63 controller endpoints (+ /actuator/health, which is not a controller). When this changes, update the
+    // 66 controller endpoints (+ /actuator/health, which is not a controller). When this changes, update the
     // endpoint inventory in docs/BACKEND_REVIEW.md, the README and AuthorizationMatrixTest.
-    private static final int ENDPOINT_COUNT = 63;
+    private static final int ENDPOINT_COUNT = 66;
 
     @Autowired
     private MockMvc mockMvc;
@@ -114,6 +115,9 @@ class ProtectedRoutesTest {
     private ReminderService reminderService;
 
     @MockitoBean
+    private RecommendationService recommendationService;
+
+    @MockitoBean
     private DependentService dependentService;
 
     @MockitoBean
@@ -140,7 +144,7 @@ class ProtectedRoutesTest {
                 .isEqualTo(PUBLIC_ENDPOINTS);
         // A protected endpoint is refused before the controller: no service was called.
         verifyNoInteractions(userService, patientService, glucoseLogService, insulinLogService, mealLogService,
-                activityLogService, aiService, alertService, aiEntryService, reminderService);
+                activityLogService, aiService, alertService, aiEntryService, reminderService, recommendationService);
     }
 
     /** "METHOD /path" for every controller method; Spring's /error endpoint is left out (it is not an API). */

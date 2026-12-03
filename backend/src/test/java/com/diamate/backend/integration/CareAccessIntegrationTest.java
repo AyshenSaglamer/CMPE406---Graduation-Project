@@ -21,6 +21,7 @@ import com.diamate.backend.api.dto.request.CarePermissionsRequest;
 import com.diamate.backend.api.dto.request.RegisterRequest;
 import com.diamate.backend.api.dto.response.AccessLogEntryResponse;
 import com.diamate.backend.api.dto.response.CareTeamPatientSummaryResponse;
+import com.diamate.backend.api.dto.response.RecommendationResponse;
 import com.diamate.backend.api.dto.response.PatientOverviewResponse;
 import com.diamate.backend.entity.Gender;
 import com.diamate.backend.entity.Role;
@@ -33,6 +34,7 @@ import com.diamate.backend.service.CareRelationshipService;
 import com.diamate.backend.service.HealthDataAccess;
 import com.diamate.backend.service.PatientDataType;
 import com.diamate.backend.service.PatientService;
+import com.diamate.backend.service.RecommendationService;
 
 /** Care sharing rules with the real database: fn_can_access, the access-log SQL, the invitation limits and locks. */
 class CareAccessIntegrationTest extends PostgresIntegrationTest {
@@ -51,6 +53,9 @@ class CareAccessIntegrationTest extends PostgresIntegrationTest {
 
     @Autowired
     private AuditLogService auditLog;
+
+    @Autowired
+    private RecommendationService recommendations;
 
     @Autowired
     private NamedParameterJdbcTemplate jdbc;
@@ -125,6 +130,45 @@ class CareAccessIntegrationTest extends PostgresIntegrationTest {
 
         // Only Pia's glucose was shown, so only that read is audited.
         assertThat(auditRowsOf(doctor) - auditBefore).isEqualTo(1);
+    }
+
+    @Test
+    void aDoctorWithTheRecommendPermissionWritesNotesThePatientReads() {
+        long patient = register("Pia", Role.PATIENT);
+        String doctorEmail = email("Doc");
+        long doctor = registerWithEmail("Doc", Role.CLINICIAN, doctorEmail);
+        String otherEmail = email("Other");
+        long otherDoctor = registerWithEmail("Other", Role.CLINICIAN, otherEmail);
+        share(patient, doctor, doctorEmail,
+                new CareInvitationRequest(null, true, false, false, false, false, false, true, null));
+        share(patient, otherDoctor, otherEmail, glucoseOnly());
+
+        RecommendationResponse note = recommendations.create(doctor, patient, "  Walk 20 minutes after dinner. ");
+        recommendations.create(doctor, patient, "Check before driving.");
+
+        assertThat(note.message()).isEqualTo("Walk 20 minutes after dinner.");
+        assertThat(note.clinicianId()).isEqualTo(doctor);
+        assertThat(note.readAt()).isNull();
+        // The patient sees both, newest first; so does the doctor who wrote them.
+        assertThat(recommendations.list(patient, patient, 0, 50).items())
+                .extracting(RecommendationResponse::message)
+                .containsExactly("Check before driving.", "Walk 20 minutes after dinner.");
+        assertThat(recommendations.list(doctor, patient, 0, 50).totalElements()).isEqualTo(2);
+
+        // A doctor with glucose but without "recommend" neither reads nor writes notes.
+        assertThatThrownBy(() -> recommendations.list(otherDoctor, patient, 0, 50))
+                .isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> recommendations.create(otherDoctor, patient, "Hi"))
+                .isInstanceOf(ResourceNotFoundException.class);
+
+        // Read once: the first moment is kept.
+        RecommendationResponse read = recommendations.markRead(patient, patient, note.id());
+        assertThat(read.readAt()).isNotNull();
+        assertThat(recommendations.markRead(patient, patient, note.id()).readAt()).isEqualTo(read.readAt());
+        // Another patient cannot reach this note through their own id.
+        long stranger = register("Stranger", Role.PATIENT);
+        assertThatThrownBy(() -> recommendations.markRead(stranger, stranger, note.id()))
+                .isInstanceOf(ResourceNotFoundException.class);
     }
 
     private void reading(long patient, int mgdl, String ago) {
