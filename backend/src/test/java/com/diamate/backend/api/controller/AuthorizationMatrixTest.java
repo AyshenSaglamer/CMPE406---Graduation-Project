@@ -136,6 +136,7 @@ class AuthorizationMatrixTest {
         RULES.put("GET /api/v1/admin/users", ADMIN);
         RULES.put("PATCH /api/v1/admin/users/{userId}/status", ADMIN);
         RULES.put("GET /api/v1/care-team/patients", CARE_TEAM);
+        RULES.put("GET /api/v1/care-team/patients/summary", CARE_TEAM);
         RULES.put("GET /api/v1/care-team/alerts", CARE_TEAM);
         RULES.put("POST /api/v1/care-team/dependents", CAREGIVER);
         RULES.put("PUT /api/v1/care-team/dependents/{patientId}", CAREGIVER);

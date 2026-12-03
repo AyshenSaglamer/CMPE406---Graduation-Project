@@ -60,9 +60,9 @@ class ProtectedRoutesTest {
             "POST /api/v1/auth/refresh",
             "GET /api/v1/health");
 
-    // 62 controller endpoints (+ /actuator/health, which is not a controller). When this changes, update the
+    // 63 controller endpoints (+ /actuator/health, which is not a controller). When this changes, update the
     // endpoint inventory in docs/BACKEND_REVIEW.md, the README and AuthorizationMatrixTest.
-    private static final int ENDPOINT_COUNT = 62;
+    private static final int ENDPOINT_COUNT = 63;
 
     @Autowired
     private MockMvc mockMvc;
