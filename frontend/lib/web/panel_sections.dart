@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/user_role.dart';
-import 'pages/patients_page.dart';
+import 'pages/patients_section.dart';
 import 'panel_placeholder_page.dart';
 
 /// One item of the web panel's side menu and the page it opens.
@@ -44,7 +44,7 @@ final _doctorSections = <PanelSection>[
     title: 'Patients',
     icon: Icons.people_alt_rounded,
     description: 'The patients who share their data with you.',
-    builder: (_) => const PatientsPage(),
+    builder: (_) => const PatientsSection(),
   ),
   PanelSection(
     title: 'Alerts',

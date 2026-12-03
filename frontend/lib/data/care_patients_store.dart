@@ -21,6 +21,9 @@ class CarePatient {
   final bool canViewReports;
   final bool canReceiveAlerts;
 
+  /// can_add_recommendations: this doctor may write notes to the patient.
+  final bool canAddRecommendations;
+
   /// A family member without an account whom this caregiver added and
   /// manages (sees everything, keeps their diary, may correct the details).
   final bool managed;
@@ -50,6 +53,7 @@ class CarePatient {
     this.canViewMedications = false,
     this.canViewReports = false,
     this.canReceiveAlerts = false,
+    this.canAddRecommendations = false,
     this.managed = false,
     this.ageYears,
     this.gender,
@@ -116,6 +120,8 @@ class CarePatient {
       canViewMedications: member['canViewMedications'] as bool? ?? false,
       canViewReports: member['canViewReports'] as bool? ?? false,
       canReceiveAlerts: member['canReceiveAlerts'] as bool? ?? false,
+      canAddRecommendations:
+          member['canAddRecommendations'] as bool? ?? false,
       managed: member['managed'] as bool? ?? false,
       ageYears: (o['ageYears'] as num?)?.toInt(),
       gender: o['gender'] as String?,
