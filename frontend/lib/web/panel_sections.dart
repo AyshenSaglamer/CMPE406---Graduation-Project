@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/user_role.dart';
+import 'pages/patients_page.dart';
 import 'panel_placeholder_page.dart';
 
 /// One item of the web panel's side menu and the page it opens.
@@ -43,12 +44,7 @@ final _doctorSections = <PanelSection>[
     title: 'Patients',
     icon: Icons.people_alt_rounded,
     description: 'The patients who share their data with you.',
-    builder: (_) => const PanelPlaceholderPage(planned: [
-      'Patient list, patients at risk and with open alerts first',
-      'Latest glucose, time in range and open alerts of each patient',
-      'Patient details: glucose chart, meals, insulin, activity',
-      'Notes and recommendations for the patient',
-    ]),
+    builder: (_) => const PatientsPage(),
   ),
   PanelSection(
     title: 'Alerts',
