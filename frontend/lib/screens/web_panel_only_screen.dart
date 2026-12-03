@@ -2,12 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../navigation/session_navigation.dart';
 
-/// Doctors use the web panel, not the mobile app. Their accounts are created by
-/// an admin (there is no "Doctor" option on the first screen), so a doctor only
-/// lands here by signing in with that account on a phone, or by a saved
-/// session from an older version of the app.
-class DoctorWebOnlyScreen extends StatelessWidget {
-  const DoctorWebOnlyScreen({super.key});
+/// Doctors and admins use the web panel, not the mobile app. Their accounts
+/// are created by an admin (the first screen offers only Patient and
+/// Caregiver), so they only land here by signing in with such an account on a
+/// phone, or by a saved doctor session from an older version of the app.
+class WebPanelOnlyScreen extends StatelessWidget {
+  const WebPanelOnlyScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -35,7 +35,7 @@ class DoctorWebOnlyScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 22),
                 const Text(
-                  'Doctors use the web panel',
+                  'Please use the web panel',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 22,
@@ -45,8 +45,8 @@ class DoctorWebOnlyScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 10),
                 const Text(
-                  'Your patients, their glucose readings and reports are on '
-                  'the DiaMate web panel. Please sign in there from a computer.',
+                  'Doctor and admin accounts work on the DiaMate web panel. '
+                  'Please sign in there from a computer.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 14,
