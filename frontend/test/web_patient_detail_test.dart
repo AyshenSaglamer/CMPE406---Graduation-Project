@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gradia/data/glucose_store.dart';
 import 'package:gradia/data/patient_detail_store.dart';
 import 'package:gradia/data/patient_summary_store.dart';
+import 'package:gradia/data/recommendation_store.dart';
 import 'package:gradia/services/api_client.dart';
 import 'package:gradia/services/token_storage.dart';
 import 'package:gradia/web/pages/patient_detail_page.dart';
@@ -45,6 +46,14 @@ class FakeDetailBackend {
       'status': 'OPEN', 'triggeredAt': ago(const Duration(days: 1)),
     },
   ];
+  List<Map<String, dynamic>> notes = [
+    {
+      'id': 70, 'patientId': 7, 'clinicianId': 2, 'clinicianFirstName': 'Elif',
+      'clinicianLastName': 'Demir', 'message': 'Walk 20 minutes after dinner.',
+      'createdAt': ago(const Duration(days: 2)), 'readAt': ago(const Duration(days: 1)),
+    },
+  ];
+  final sentNotes = <String>[];
   final paths = <String>[];
   final patches = <String, dynamic>{};
 
@@ -56,7 +65,20 @@ class FakeDetailBackend {
       patches[path] = status;
       return _json(200, {...alerts.first, 'status': status});
     }
+    if (path == '/patients/7/recommendations' && request.method == 'POST') {
+      final message = (jsonDecode(request.body) as Map)['message'] as String;
+      sentNotes.add(message);
+      final note = {
+        'id': 71, 'patientId': 7, 'clinicianId': 2, 'clinicianFirstName': 'Elif',
+        'clinicianLastName': 'Demir', 'message': message,
+        'createdAt': now.toUtc().toIso8601String(), 'readAt': null,
+      };
+      notes = [note, ...notes];
+      return _json(201, note);
+    }
     switch (path) {
+      case '/patients/7/recommendations':
+        return _page(notes);
       case '/care-team/patients':
         return _json(200, [member]);
       case '/patients/7/overview':
@@ -99,6 +121,7 @@ class FakeDetailBackend {
 void main() {
   late FakeDetailBackend backend;
   late PatientDetailStore store;
+  late RecommendationStore notesStore;
 
   setUp(() async {
     FlutterSecureStorage.setMockInitialValues({});
@@ -111,7 +134,9 @@ void main() {
       }),
     );
     backend = FakeDetailBackend();
-    store = PatientDetailStore(api: ApiClient(httpClient: backend.client));
+    final api = ApiClient(httpClient: backend.client);
+    store = PatientDetailStore(api: api);
+    notesStore = RecommendationStore(api: api);
   });
 
   Future<void> pump(WidgetTester tester, Widget page, {double width = 1400}) async {
@@ -128,6 +153,7 @@ void main() {
         patientId: 7,
         name: 'Nil Su',
         store: store,
+        notesStore: notesStore,
         now: now,
         onBack: onBack ?? () {},
       );
@@ -174,6 +200,29 @@ void main() {
     expect(find.text('Not shared: activity.'), findsOneWidget);
     // Activity is not shared, so it is never asked for.
     expect(backend.paths, isNot(contains('GET /patients/7/activity-logs')));
+  });
+
+  testWidgets('the doctor sees earlier notes and sends a new one',
+      (tester) async {
+    await pump(tester, detail());
+
+    expect(find.text('Walk 20 minutes after dinner.'), findsOneWidget);
+    expect(find.text('Dr. Elif Demir'), findsOneWidget);
+    expect(find.text('Read'), findsOneWidget);
+    // Empty text cannot be sent.
+    final send = find.widgetWithText(FilledButton, 'Send note');
+    expect(tester.widget<FilledButton>(send).onPressed, isNull);
+
+    await tester.enterText(find.byType(TextField), '  Check before driving. ');
+    await tester.pump();
+    await tester.tap(send);
+    await tester.pumpAndSettle();
+
+    expect(backend.sentNotes, ['Check before driving.']);
+    expect(find.text('Check before driving.'), findsOneWidget);
+    expect(find.text('Not read yet'), findsOneWidget);
+    expect(find.text('Note sent to the patient.'), findsOneWidget);
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, isEmpty);
   });
 
   testWidgets('an alert can be marked seen and resolved', (tester) async {
@@ -232,6 +281,7 @@ void main() {
       PatientsSection(
         summaryStore: PatientSummaryStore(api: api),
         detailStore: PatientDetailStore(api: api),
+        notesStore: RecommendationStore(api: api),
       ),
     );
 
