@@ -99,7 +99,7 @@ class _PanelLoginScreenState extends State<PanelLoginScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const PanelLogo(subtitle: 'Doctor & admin panel'),
+                    const PanelLogo(subtitle: 'Doctor & admin panel', size: 64),
                     const SizedBox(height: 28),
                     TextField(
                       controller: emailController,
@@ -190,25 +190,27 @@ class _PanelLoginScreenState extends State<PanelLoginScreen> {
 /// The DiaMate mark with a line under the name; on the sign-in card and at the
 /// top of the side menu.
 class PanelLogo extends StatelessWidget {
-  const PanelLogo({super.key, required this.subtitle});
+  const PanelLogo({super.key, required this.subtitle, this.size = 48});
 
   final String subtitle;
+
+  /// The logo's width and height.
+  final double size;
 
   @override
   Widget build(BuildContext context) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          width: 42,
-          height: 42,
-          decoration: BoxDecoration(
-            color: const Color(0xFFEAF5FF),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: const Icon(
-            Icons.water_drop_rounded,
-            color: DiaMateTheme.primary,
+        // The app's own logo (the smiling drop with the heart), as on the
+        // phone's home screen.
+        ClipRRect(
+          borderRadius: BorderRadius.circular(size * 0.25),
+          child: Image.asset(
+            'assets/icon/app_logo_256.png',
+            width: size,
+            height: size,
+            semanticLabel: 'DiaMate logo',
           ),
         ),
         const SizedBox(width: 12),

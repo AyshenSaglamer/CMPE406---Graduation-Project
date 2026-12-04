@@ -41,3 +41,5 @@ flutter:
   assets:
     - assets/fonts/Roboto-Regular.ttf
     - assets/fonts/Roboto-Bold.ttf
+    # The app's logo, small, for the web panel (assets/icon/app_icon.png is 1024 px).
+    - assets/icon/app_logo_256.png
