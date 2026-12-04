@@ -83,6 +83,28 @@ public class PatientAccessRepository {
         return rows.stream().findFirst();
     }
 
+    /**
+     * True if the clinician is on the patient's care team: an ACTIVE, not expired relationship, both accounts active,
+     * and the member is a CLINICIAN. No data permission is needed: the patient chose this doctor by inviting them.
+     */
+    public boolean isCareTeamClinician(long clinicianId, long patientId) {
+        Boolean member = jdbc.queryForObject("""
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM care_relationships r
+                    JOIN users p ON p.id = r.patient_id AND p.is_active
+                    JOIN users m ON m.id = r.member_id AND m.is_active AND m.role = 'CLINICIAN'
+                    WHERE r.patient_id = :patient
+                      AND r.member_id = :member
+                      AND r.status = 'ACTIVE'
+                      AND (r.expires_at IS NULL OR r.expires_at > now())
+                )
+                """,
+                Map.of("patient", patientId, "member", clinicianId),
+                Boolean.class);
+        return Boolean.TRUE.equals(member);
+    }
+
     /** Patients the member (clinician or caregiver) currently has an ACTIVE, not expired relationship with. */
     public List<CareTeamPatientRow> findActivePatientsOf(long memberId) {
         return jdbc.query("""

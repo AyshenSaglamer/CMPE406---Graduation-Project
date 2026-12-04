@@ -2,13 +2,12 @@ package com.diamate.backend.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
@@ -29,7 +28,10 @@ import com.diamate.backend.repository.PatientAccessRepository;
 import com.diamate.backend.repository.RecommendationRepository;
 import com.diamate.backend.repository.RecommendationRepository.RecommendationRow;
 
-/** Who may read, write and mark a doctor's notes. The SQL is checked in CareAccessIntegrationTest. */
+/**
+ * Who may read, write and mark a doctor's notes: any doctor on the patient's care team, no data permission needed.
+ * The SQL is checked in CareAccessIntegrationTest.
+ */
 @ExtendWith(MockitoExtension.class)
 class RecommendationServiceTest {
 
@@ -55,8 +57,8 @@ class RecommendationServiceTest {
     }
 
     @Test
-    void aClinicianWithTheRecommendPermissionWritesATrimmedNote() {
-        when(patientAccess.canAccess(CLINICIAN, PATIENT, "recommend")).thenReturn(true);
+    void aDoctorOnTheCareTeamWritesATrimmedNote() {
+        when(patientAccess.isCareTeamClinician(CLINICIAN, PATIENT)).thenReturn(true);
         when(repository.insert(PATIENT, CLINICIAN, "Walk 20 minutes after dinner.")).thenReturn(NOTE);
         when(repository.find(PATIENT, NOTE)).thenReturn(Optional.of(row(null)));
 
@@ -64,11 +66,13 @@ class RecommendationServiceTest {
 
         assertThat(note.id()).isEqualTo(NOTE);
         assertThat(note.clinicianLastName()).isEqualTo("Kaya");
+        // No data permission is asked for: being on the care team is enough.
+        verify(patientAccess, never()).canAccess(anyLong(), anyLong(), anyString());
     }
 
     @Test
-    void withoutThePermissionWritingIs404AndNothingIsSaved() {
-        when(patientAccess.canAccess(CLINICIAN, PATIENT, "recommend")).thenReturn(false);
+    void aDoctorNotOnTheCareTeamGets404AndNothingIsSaved() {
+        when(patientAccess.isCareTeamClinician(CLINICIAN, PATIENT)).thenReturn(false);
 
         assertThatThrownBy(() -> service.create(CLINICIAN, PATIENT, "Hi"))
                 .isInstanceOf(ResourceNotFoundException.class)
@@ -78,15 +82,14 @@ class RecommendationServiceTest {
 
     @Test
     void nobodyWritesANoteToThemself() {
-        // fn_can_access is true for the patient themself; the service must still refuse.
         assertThatThrownBy(() -> service.create(PATIENT, PATIENT, "Hi"))
                 .isInstanceOf(ResourceNotFoundException.class);
         verify(repository, never()).insert(anyLong(), anyLong(), anyString());
+        verifyNoInteractions(patientAccess);
     }
 
     @Test
-    void thePatientReadsTheirNotesWithoutAnAuditRow() {
-        when(patientAccess.canAccess(PATIENT, PATIENT, "recommend")).thenReturn(true);
+    void thePatientReadsTheirNotesWithoutACheckOrAuditRow() {
         when(repository.count(PATIENT)).thenReturn(3L);
         when(repository.findPage(PATIENT, 2, 0)).thenReturn(List.of(row(null), row(WRITTEN)));
 
@@ -95,17 +98,27 @@ class RecommendationServiceTest {
         assertThat(page.items()).hasSize(2);
         assertThat(page.totalElements()).isEqualTo(3);
         assertThat(page.totalPages()).isEqualTo(2);
-        verify(auditService, never()).patientDataViewed(anyLong(), anyLong(), any(), anyBoolean());
+        verifyNoInteractions(patientAccess, auditService);
     }
 
     @Test
-    void aMemberWithoutThePermissionGets404AndTheRefusalIsAudited() {
-        when(patientAccess.canAccess(CLINICIAN, PATIENT, "recommend")).thenReturn(false);
+    void aDoctorOnTheCareTeamReadsTheNotesAndTheReadIsAudited() {
+        when(patientAccess.isCareTeamClinician(CLINICIAN, PATIENT)).thenReturn(true);
+        when(repository.count(PATIENT)).thenReturn(1L);
+        when(repository.findPage(PATIENT, 50, 0)).thenReturn(List.of(row(null)));
+
+        assertThat(service.list(CLINICIAN, PATIENT, 0, 50).items()).hasSize(1);
+        verify(auditService).patientDataViewed(CLINICIAN, PATIENT, PatientDataType.RECOMMENDATIONS, true);
+    }
+
+    @Test
+    void anyoneElseGets404BeforeAnyRead() {
+        when(patientAccess.isCareTeamClinician(CLINICIAN, PATIENT)).thenReturn(false);
 
         assertThatThrownBy(() -> service.list(CLINICIAN, PATIENT, 0, 50))
                 .isInstanceOf(ResourceNotFoundException.class);
         verify(repository, never()).findPage(anyLong(), anyInt(), anyLong());
-        verify(auditService).patientDataViewed(CLINICIAN, PATIENT, PatientDataType.RECOMMENDATIONS, false);
+        verifyNoInteractions(auditService);
     }
 
     @Test

@@ -162,7 +162,7 @@ void main() {
 
     expect(find.text('Nil Su'), findsOneWidget);
     expect(find.textContaining('34 years'), findsOneWidget);
-    expect(find.text('Notes from you'), findsOneWidget);
+    expect(find.text('Insulin & medications'), findsOneWidget);
     // Time in range 50 %, below 25 %, above 25 %, average 140.
     expect(find.text('50 %'), findsOneWidget);
     expect(find.text('140 mg/dL'), findsOneWidget);

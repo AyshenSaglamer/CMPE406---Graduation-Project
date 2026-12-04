@@ -23,7 +23,7 @@ import jakarta.validation.Valid;
 
 /**
  * A doctor's notes and recommendations to a patient (web panel: write; mobile app: read). Who may do what for THIS
- * patient depends on the care relationship's "recommend" permission, which RecommendationService checks (404
+ * patient depends on the care relationship (any doctor on the patient's care team), which RecommendationService checks (404
  * otherwise).
  */
 @RestController
@@ -36,7 +36,7 @@ public class RecommendationController {
         this.service = service;
     }
 
-    /** Newest first. The patient, or a care team member with the "recommend" permission. */
+    /** Newest first. The patient, or a doctor on their care team. */
     @GetMapping
     public PageResponse<RecommendationResponse> list(@AuthenticationPrincipal Jwt jwt, @PathVariable long patientId,
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "50") int size) {

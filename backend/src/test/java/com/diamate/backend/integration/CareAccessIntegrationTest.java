@@ -133,15 +133,17 @@ class CareAccessIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
-    void aDoctorWithTheRecommendPermissionWritesNotesThePatientReads() {
+    void everyDoctorOnTheCareTeamWritesNotesWithoutAnExtraPermission() {
         long patient = register("Pia", Role.PATIENT);
         String doctorEmail = email("Doc");
         long doctor = registerWithEmail("Doc", Role.CLINICIAN, doctorEmail);
-        String otherEmail = email("Other");
-        long otherDoctor = registerWithEmail("Other", Role.CLINICIAN, otherEmail);
-        share(patient, doctor, doctorEmail,
-                new CareInvitationRequest(null, true, false, false, false, false, false, true, null));
-        share(patient, otherDoctor, otherEmail, glucoseOnly());
+        String outsiderEmail = email("Outsider");
+        long outsider = registerWithEmail("Outsider", Role.CLINICIAN, outsiderEmail);
+        String caregiverEmail = email("Care");
+        long caregiver = registerWithEmail("Care", Role.CAREGIVER, caregiverEmail);
+        // The app's invitation: only the email, so the table's defaults apply (can_add_recommendations = false).
+        long relationship = share(patient, doctor, doctorEmail, invitation(doctorEmail));
+        share(patient, caregiver, caregiverEmail, invitation(caregiverEmail));
 
         RecommendationResponse note = recommendations.create(doctor, patient, "  Walk 20 minutes after dinner. ");
         recommendations.create(doctor, patient, "Check before driving.");
@@ -155,11 +157,13 @@ class CareAccessIntegrationTest extends PostgresIntegrationTest {
                 .containsExactly("Check before driving.", "Walk 20 minutes after dinner.");
         assertThat(recommendations.list(doctor, patient, 0, 50).totalElements()).isEqualTo(2);
 
-        // A doctor with glucose but without "recommend" neither reads nor writes notes.
-        assertThatThrownBy(() -> recommendations.list(otherDoctor, patient, 0, 50))
-                .isInstanceOf(ResourceNotFoundException.class);
-        assertThatThrownBy(() -> recommendations.create(otherDoctor, patient, "Hi"))
-                .isInstanceOf(ResourceNotFoundException.class);
+        // Not on the care team, or not a doctor: neither reads nor writes.
+        for (long other : new long[] { outsider, caregiver }) {
+            assertThatThrownBy(() -> recommendations.list(other, patient, 0, 50))
+                    .isInstanceOf(ResourceNotFoundException.class);
+            assertThatThrownBy(() -> recommendations.create(other, patient, "Hi"))
+                    .isInstanceOf(ResourceNotFoundException.class);
+        }
 
         // Read once: the first moment is kept.
         RecommendationResponse read = recommendations.markRead(patient, patient, note.id());
@@ -168,6 +172,13 @@ class CareAccessIntegrationTest extends PostgresIntegrationTest {
         // Another patient cannot reach this note through their own id.
         long stranger = register("Stranger", Role.PATIENT);
         assertThatThrownBy(() -> recommendations.markRead(stranger, stranger, note.id()))
+                .isInstanceOf(ResourceNotFoundException.class);
+
+        // The patient removed the doctor: no more notes, and the old ones are no longer theirs to read.
+        care.revoke(patient, relationship);
+        assertThatThrownBy(() -> recommendations.create(doctor, patient, "Hi"))
+                .isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> recommendations.list(doctor, patient, 0, 50))
                 .isInstanceOf(ResourceNotFoundException.class);
     }
 
