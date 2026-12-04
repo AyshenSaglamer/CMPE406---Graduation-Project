@@ -38,9 +38,9 @@ class BackendMealLog(BaseModel):
     Relevant meal-log fields received from
     the DiaMate Spring Boot backend.
 
-    Carbohydrate information is optional because
-    the patient may log a meal without knowing
-    its carbohydrate amount.
+    Nutrition values are optional because
+    a patient may log a meal without complete
+    nutrition information.
     """
 
     id: Optional[int] = None
@@ -65,8 +65,34 @@ class BackendMealLog(BaseModel):
         ),
     )
 
-    clientUuid: Optional[UUID] = None
+    caloriesKcal: Optional[float] = Field(
+        default=None,
+        ge=0,
+        description=(
+            "Estimated or logged energy amount in kilocalories. "
+            "May be null when the amount is unknown."
+        ),
+    )
 
+    proteinG: Optional[float] = Field(
+        default=None,
+        ge=0,
+        description=(
+            "Estimated or logged protein amount in grams. "
+            "May be null when the amount is unknown."
+        ),
+    )
+
+    fatG: Optional[float] = Field(
+        default=None,
+        ge=0,
+        description=(
+            "Estimated or logged fat amount in grams. "
+            "May be null when the amount is unknown."
+        ),
+    )
+
+    clientUuid: Optional[UUID] = None
 
 class BackendActivityLog(BaseModel):
     """
@@ -170,3 +196,64 @@ class BackendHistoryRequest(BaseModel):
             )
 
         return self
+class BackendNutritionAnalysisRequest(BaseModel):
+    """
+    Meal history supplied by the DiaMate Spring Boot
+    backend for nutrition analysis.
+    """
+
+    mealLogs: List[BackendMealLog] = Field(
+        default_factory=list,
+        description=(
+            "Meal logs used for nutrition analysis."
+        ),
+    )
+
+    periodDays: int = Field(
+        ...,
+        description=(
+            "Nutrition analysis period. "
+            "Supported values are 3 and 7 days."
+        ),
+    )
+class BackendNutritionComparisonRequest(BaseModel):
+    """
+    Two nutrition summaries supplied for descriptive
+    period-to-period comparison.
+    """
+
+    previousSummary: dict = Field(
+        ...,
+        description=(
+            "Nutrition analysis for the previous period."
+        ),
+    )
+
+    currentSummary: dict = Field(
+        ...,
+        description=(
+            "Nutrition analysis for the current period."
+        ),
+    )
+class BackendMealResponseRequest(BaseModel):
+    """
+    Meal and glucose history supplied by the DiaMate
+    Spring Boot backend for historical meal-response
+    analysis.
+    """
+
+    meal: BackendMealLog = Field(
+        ...,
+        description=(
+            "Meal selected for historical glucose "
+            "response analysis."
+        ),
+    )
+
+    glucoseLogs: List[BackendGlucoseLog] = Field(
+        default_factory=list,
+        description=(
+            "Glucose measurements used to identify "
+            "pre-meal and post-meal observations."
+        ),
+    )
