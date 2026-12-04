@@ -71,7 +71,31 @@ public class AiController {
             @RequestParam(defaultValue = "180") double rangeHigh) {
         return analysis(AiAnalysis.SUMMARY, jwt, patientId, from, to, rangeLow, rangeHigh);
     }
+/**
+ * Descriptive 3-day or 7-day nutrition analysis from the
+ * patient's structured meal history.
+ */
+@GetMapping("/patients/{patientId}/nutrition")
+public Map<String, Object> patientNutrition(
+        @AuthenticationPrincipal Jwt jwt,
+        @PathVariable long patientId,
+        @RequestParam(required = false)
+        @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
+        Instant from,
+        @RequestParam(required = false)
+        @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
+        Instant to,
+        @RequestParam(defaultValue = "7")
+        int periodDays) {
 
+    return aiService.nutritionAnalysis(
+            CurrentUser.id(jwt),
+            patientId,
+            from,
+            to,
+            periodDays
+    );
+}
     /** Glucose values that are unusual compared with the patient's own pattern. */
     @GetMapping("/patients/{patientId}/anomaly")
     public Map<String, Object> patientAnomaly(@AuthenticationPrincipal Jwt jwt, @PathVariable long patientId,

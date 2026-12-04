@@ -97,6 +97,28 @@ public class AiClient {
         }
         return result;
     }
+/**
+ * Sends patient meal history to the FastAPI Smart Food Memory
+ * nutrition analysis endpoint.
+ *
+ * The AI service returns a descriptive 3-day or 7-day
+ * nutrition analysis.
+ */
+public Map<String, Object> nutritionAnalysis(
+        FastApiNutritionAnalysisRequest request) {
+    Map<String, Object> result = call(() -> restClient.post()
+            .uri("/api/v1/integration/patient-nutrition-analysis")
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(request)
+            .retrieve()
+            .body(JSON_OBJECT));
+
+    if (result == null || result.isEmpty()) {
+        throw AiServiceException.badResponse(null);
+    }
+
+    return result;
+}
 
     /** Kept for the summary's callers; same as patientAnalysis(SUMMARY, request). */
     public Map<String, Object> patientSummary(FastApiPatientSummaryRequest request) {

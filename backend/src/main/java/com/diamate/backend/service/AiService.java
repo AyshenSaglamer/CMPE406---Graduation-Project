@@ -16,6 +16,7 @@ import com.diamate.backend.ai.AiAnalysis;
 import com.diamate.backend.ai.AiClient;
 import com.diamate.backend.ai.FastApiParseResult;
 import com.diamate.backend.ai.FastApiPatientSummaryRequest;
+import com.diamate.backend.ai.FastApiNutritionAnalysisRequest;
 import com.diamate.backend.ai.FastApiVoiceResult;
 import com.diamate.backend.api.dto.response.AiParseResponse;
 import com.diamate.backend.api.dto.response.AiVoiceResponse;
@@ -86,6 +87,84 @@ public class AiService {
      * AI summary of a patient's glucose, meal and activity logs in [from, to) (Ayşen, ai-backend-integration).
      * Same as patientAnalysis(SUMMARY, ...).
      */
+/**
+ * Builds a descriptive 3-day or 7-day nutrition analysis
+ * from the patient's structured meal history.
+ *
+ * Access to meal logs is checked by the backend before any
+ * nutrition data is sent to the FastAPI AI service.
+ */
+public Map<String, Object> nutritionAnalysis(
+        long viewerId,
+        long patientId,
+        Instant from,
+        Instant to,
+        int periodDays) {
+
+    access.checkCanRead(
+            viewerId,
+            patientId,
+            PatientDataType.MEAL_LOGS
+    );
+
+    if (periodDays != 3 && periodDays != 7) {
+        throw new InvalidFieldException(
+                "periodDays",
+                "periodDays must be 3 or 7"
+        );
+    }
+
+    LogRules.Window window = LogRules.window(
+            from,
+            to,
+            0,
+            1,
+            clock
+    );
+
+    if (Duration.between(
+            window.from(),
+            window.to()
+    ).compareTo(MAX_SUMMARY_RANGE) > 0) {
+
+        throw new InvalidFieldException(
+                "from",
+                "A nutrition analysis covers at most 31 days"
+        );
+    }
+
+    Pageable limit = PageRequest.of(
+            0,
+            MAX_SUMMARY_RECORDS
+    );
+
+    List<FastApiNutritionAnalysisRequest.Meal> meals =
+            upToLimit(
+                    mealLogRepository.findInRange(
+                            patientId,
+                            window.from(),
+                            window.to(),
+                            limit
+                    )
+            )
+            .stream()
+            .map(AiService::nutritionMeal)
+            .toList();
+
+    if (meals.isEmpty()) {
+        throw new InvalidFieldException(
+                "from",
+                "At least one meal is needed in this time range"
+        );
+    }
+
+    return aiClient.nutritionAnalysis(
+            new FastApiNutritionAnalysisRequest(
+                    meals,
+                    periodDays
+            )
+    );
+}
     public Map<String, Object> patientSummary(long viewerId, long patientId, Instant from, Instant to,
             double rangeLow, double rangeHigh) {
         return patientAnalysis(AiAnalysis.SUMMARY, viewerId, patientId, from, to, rangeLow, rangeHigh);
@@ -179,6 +258,20 @@ public class AiService {
         return new FastApiPatientSummaryRequest.Meal(log.getId(), log.getPatientId(), log.getEatenAt(),
                 log.getCarbsG(), log.getClientUuid());
     }
+private static FastApiNutritionAnalysisRequest.Meal nutritionMeal(
+        MealLog log) {
+
+    return new FastApiNutritionAnalysisRequest.Meal(
+            log.getId(),
+            log.getPatientId(),
+            log.getEatenAt(),
+            log.getCarbsG(),
+            log.getCaloriesKcal(),
+            log.getProteinG(),
+            log.getFatG(),
+            log.getClientUuid()
+    );
+}
 
     private static FastApiPatientSummaryRequest.Activity activity(ActivityLog log) {
         return new FastApiPatientSummaryRequest.Activity(log.getId(), log.getPatientId(), log.getStartedAt(),
