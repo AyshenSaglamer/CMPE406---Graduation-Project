@@ -205,8 +205,8 @@ Bunlara ek olarak `ProtectedRoutesTest` (2. gün; 3. günde 30, 4. günde 31, bi
 | `GET /patients/{id}/alerts?status=&from=&to=` *(Nilsu)* | giriş yapmış herkes | `fn_can_access(…, 'alerts')` + denetim kaydı | 200, sayfalı | 400, 401, 404 | `AlertWebTest`, `AlertServiceTest` | W3 |
 | `GET /patients/{id}/alerts/{alertId}` *(Nilsu)* | giriş yapmış herkes | aynı | 200 | 400, 401, 404 | `AlertWebTest`, `AlertServiceTest` | W3 |
 | `PATCH /patients/{id}/alerts/{alertId}` *(Nilsu)* | giriş yapmış herkes | aynı; `ACKNOWLEDGED` / `RESOLVED` | 200 | 400, 401, 404, 409 | `AlertWebTest`, `AlertServiceTest` | W3 |
-| `GET /patients/{id}/recommendations` *(Nilsu)* | giriş yapmış herkes | hasta ya da `fn_can_access(…, 'recommend')`; okuma audit'lenir | 200 | 400, 401, 404 | `RecommendationWebTest`, `RecommendationServiceTest`, `CareAccessIntegrationTest` | W |
-| `POST /patients/{id}/recommendations` *(Nilsu)* | `CLINICIAN` | `recommend` izni; kendine not yok | 201 | 400, 401, 403, 404 | `RecommendationWebTest`, `RecommendationServiceTest`, `CareAccessIntegrationTest` | W |
+| `GET /patients/{id}/recommendations` *(Nilsu)* | giriş yapmış herkes | hasta ya da bakım ekibindeki doktor (`isCareTeamClinician`); doktorun okuması audit'lenir | 200 | 400, 401, 404 | `RecommendationWebTest`, `RecommendationServiceTest`, `CareAccessIntegrationTest` | W |
+| `POST /patients/{id}/recommendations` *(Nilsu)* | `CLINICIAN` | hastanın bakım ekibinde (ACTIVE), veri izni gerekmez; kendine not yok | 201 | 400, 401, 403, 404 | `RecommendationWebTest`, `RecommendationServiceTest`, `CareAccessIntegrationTest` | W |
 | `POST /patients/{id}/recommendations/{rid}/read` *(Nilsu)* | `PATIENT` | yalnız kendi notu | 200 | 401, 403, 404 | `RecommendationWebTest`, `RecommendationServiceTest`, `CareAccessIntegrationTest` | W |
 | `GET /patients/{id}/reminders` *(Nilsu, 23 Kasım)* | giriş yapmış herkes | `fn_can_access(…, 'medications')` + denetim kaydı | 200 | 400, 401, 404 | `ReminderWebTest`, `ReminderServiceTest` | — |
 | `GET /patients/{id}/reminders/{reminderId}` *(Nilsu)* | giriş yapmış herkes | aynı | 200 | 400, 401, 404 | `ReminderWebTest`, `ReminderServiceTest` | — |

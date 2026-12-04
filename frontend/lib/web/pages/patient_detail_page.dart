@@ -277,7 +277,6 @@ class _Header extends StatelessWidget {
       'Activity': p.canViewActivity,
       'Alerts': p.canReceiveAlerts,
       'Reports': p.canViewReports,
-      'Notes from you': p.canAddRecommendations,
     };
 
     return PanelCard(
