@@ -39,6 +39,8 @@ import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 import com.diamate.backend.api.dto.response.AiEntriesResponse;
+import com.diamate.backend.api.dto.response.DependentResponse;
+import com.diamate.backend.api.dto.response.ReminderResponse;
 import com.diamate.backend.entity.Gender;
 import com.diamate.backend.entity.Role;
 import com.diamate.backend.entity.User;
@@ -51,7 +53,9 @@ import com.diamate.backend.security.SecurityConfig;
 import com.diamate.backend.service.ActivityLogService;
 import com.diamate.backend.service.AiEntryService;
 import com.diamate.backend.service.AiService;
+import com.diamate.backend.service.FoodRecognitionService;
 import com.diamate.backend.service.AlertService;
+import com.diamate.backend.service.DependentService;
 import com.diamate.backend.service.AuditLogService;
 import com.diamate.backend.service.AuthService;
 import com.diamate.backend.service.CareRelationshipService;
@@ -60,6 +64,7 @@ import com.diamate.backend.service.GlucoseLogService;
 import com.diamate.backend.service.InsulinLogService;
 import com.diamate.backend.service.MealLogService;
 import com.diamate.backend.service.PatientService;
+import com.diamate.backend.service.ReminderService;
 import com.diamate.backend.service.UserService;
 
 /**
@@ -81,6 +86,9 @@ class AuthorizationMatrixTest {
     private static final Set<Role> PATIENT = EnumSet.of(Role.PATIENT);
     private static final Set<Role> ADMIN = EnumSet.of(Role.ADMIN);
     private static final Set<Role> CARE_TEAM = EnumSet.of(Role.CLINICIAN, Role.CAREGIVER);
+    private static final Set<Role> CAREGIVER = EnumSet.of(Role.CAREGIVER);
+    // Log writes: the patient, or the caregiver who manages a dependent (which patient: HealthDataAccess.checkCanWrite).
+    private static final Set<Role> WRITERS = EnumSet.of(Role.PATIENT, Role.CAREGIVER);
 
     private static final String LOGS = "/api/v1/patients/{patientId}/";
     private static final Map<String, Set<Role>> RULES = new TreeMap<>();
@@ -89,22 +97,38 @@ class AuthorizationMatrixTest {
         // Public (no token needed; a token is ignored) and "any logged-in user": every role passes the role check.
         RULES.put("POST /api/v1/auth/register", EVERYONE);
         RULES.put("POST /api/v1/auth/login", EVERYONE);
+        RULES.put("POST /api/v1/auth/refresh", EVERYONE);
+        RULES.put("POST /api/v1/auth/logout", EVERYONE);
         RULES.put("GET /api/v1/health", EVERYONE);
         RULES.put("GET /api/v1/users/me", EVERYONE);
         RULES.put("GET /api/v1/patients/{patientId}/overview", EVERYONE);
         for (String log : new String[] { "glucose-logs", "insulin-logs", "meal-logs", "activity-logs" }) {
             RULES.put("GET " + LOGS + log, EVERYONE);
             RULES.put("GET " + LOGS + log + "/{logId}", EVERYONE);
-            RULES.put("POST " + LOGS + log, PATIENT);
-            RULES.put("PUT " + LOGS + log + "/{logId}", PATIENT);
-            RULES.put("DELETE " + LOGS + log + "/{logId}", PATIENT);
+            RULES.put("POST " + LOGS + log, WRITERS);
+            RULES.put("PUT " + LOGS + log + "/{logId}", WRITERS);
+            RULES.put("DELETE " + LOGS + log + "/{logId}", WRITERS);
         }
         RULES.put("GET " + LOGS + "alerts", EVERYONE);
         RULES.put("GET " + LOGS + "alerts/{alertId}", EVERYONE);
         RULES.put("PATCH " + LOGS + "alerts/{alertId}", EVERYONE);
-        RULES.put("POST " + LOGS + "ai-entries", PATIENT);
-        RULES.put("POST /api/v1/ai/parse", PATIENT);
-        RULES.put("POST /api/v1/ai/voice", PATIENT);
+        // Reminders: read like the logs (fn_can_access "medications"), written like the logs (the patient, or the
+        // caregiver who manages a dependent).
+        RULES.put("GET " + LOGS + "reminders", EVERYONE);
+        RULES.put("GET " + LOGS + "reminders/{reminderId}", EVERYONE);
+        RULES.put("POST " + LOGS + "reminders", WRITERS);
+        RULES.put("PUT " + LOGS + "reminders/{reminderId}", WRITERS);
+        RULES.put("DELETE " + LOGS + "reminders/{reminderId}", WRITERS);
+        RULES.put("POST " + LOGS + "reminders/{reminderId}/events", WRITERS);
+        RULES.put("GET " + LOGS + "reminder-events", EVERYONE);
+        RULES.put("POST " + LOGS + "ai-entries", WRITERS);
+        // The assistant and the meal photo only read text / speech / a photo (nothing saved), so the managing
+        // caregiver may use them too.
+        RULES.put("POST /api/v1/ai/parse", WRITERS);
+        RULES.put("POST /api/v1/ai/voice", WRITERS);
+        RULES.put("POST /api/v1/ai/food", WRITERS);
+        RULES.put("POST /api/v1/ai/food/nutrition", PATIENT);
+        RULES.put("GET /api/v1/ai/food/search", PATIENT);
         // Patient-history analyses: like the log lists, fn_can_access (reports + glucose) decides who sees what.
         for (String analysis : new String[] { "summary", "anomaly", "data-quality", "drift", "prediction" }) {
             RULES.put("GET /api/v1/ai/patients/{patientId}/" + analysis, EVERYONE);
@@ -113,6 +137,8 @@ class AuthorizationMatrixTest {
         RULES.put("PATCH /api/v1/admin/users/{userId}/status", ADMIN);
         RULES.put("GET /api/v1/care-team/patients", CARE_TEAM);
         RULES.put("GET /api/v1/care-team/alerts", CARE_TEAM);
+        RULES.put("POST /api/v1/care-team/dependents", CAREGIVER);
+        RULES.put("PUT /api/v1/care-team/dependents/{patientId}", CAREGIVER);
         // Care relationships: which one the caller may touch is checked in CareRelationshipService (404 otherwise).
         RULES.put("POST /api/v1/care-relationships", PATIENT);
         RULES.put("GET /api/v1/care-relationships", EVERYONE);
@@ -131,18 +157,26 @@ class AuthorizationMatrixTest {
                     {"firstName":"Ayse","lastName":"Kaya","email":"a@example.com","password":"Mavi-Deniz-77",
                      "role":"PATIENT","dateOfBirth":"1990-01-01","gender":"FEMALE"}"""),
             Map.entry("POST /api/v1/auth/login", "{\"email\":\"a@example.com\",\"password\":\"Mavi-Deniz-77\"}"),
+            Map.entry("POST /api/v1/auth/refresh", "{\"refreshToken\":\"abc\"}"),
+            Map.entry("POST /api/v1/auth/logout", "{}"),
             Map.entry("glucose-logs", "{\"glucoseValue\":120,\"measurementTime\":\"2026-10-05T08:30:00Z\"}"),
             Map.entry("insulin-logs", "{\"doseUnits\":4,\"administeredAt\":\"2026-10-05T08:30:00Z\"}"),
             Map.entry("meal-logs", "{\"mealType\":\"LUNCH\",\"eatenAt\":\"2026-10-05T08:30:00Z\",\"carbsG\":40}"),
             Map.entry("activity-logs", "{\"activityType\":\"walking\",\"startedAt\":\"2026-10-05T08:30:00Z\"}"),
             Map.entry("alerts", "{\"status\":\"ACKNOWLEDGED\"}"),
+            Map.entry("reminders", "{\"medicationName\":\"Metformin\",\"scheduledTime\":\"08:00\",\"daysOfWeek\":[\"MONDAY\"]}"),
+            Map.entry("POST " + LOGS + "reminders/{reminderId}/events",
+                    "{\"scheduledFor\":\"2026-10-05T05:00:00Z\",\"status\":\"TAKEN\"}"),
             Map.entry("ai-entries", "{\"entries\":[{\"intent\":\"LOG_GLUCOSE\",\"value\":120}]}"),
             Map.entry("POST /api/v1/ai/parse", "{\"text\":\"my glucose is 120\"}"),
+            Map.entry("POST /api/v1/ai/food/nutrition", "{\"items\":[{\"foodCatalogId\":76,\"grams\":150}]}"),
             Map.entry("PATCH /api/v1/admin/users/{userId}/status", "{\"active\":false}"),
             Map.entry("POST /api/v1/care-relationships", "{\"memberEmail\":\"dr@example.com\"}"),
             Map.entry("POST /api/v1/care-relationships/{id}/accept", "{}"),
             Map.entry("POST /api/v1/care-relationships/{id}/decline", "{}"),
-            Map.entry("PATCH /api/v1/care-relationships/{id}", "{\"canViewMeals\":false}"));
+            Map.entry("PATCH /api/v1/care-relationships/{id}", "{\"canViewMeals\":false}"),
+            Map.entry("dependents", """
+                    {"firstName":"Can","lastName":"Kaya","dateOfBirth":"2016-04-01","gender":"MALE"}"""));
 
     private static final Map<Role, Long> USER_IDS = Map.of(Role.ADMIN, 1L, Role.CLINICIAN, 2L, Role.CAREGIVER, 4L,
             Role.PATIENT, 5L);
@@ -168,16 +202,19 @@ class AuthorizationMatrixTest {
     @MockitoBean private MealLogService mealLogService;
     @MockitoBean private ActivityLogService activityLogService;
     @MockitoBean private AiService aiService;
+    @MockitoBean private FoodRecognitionService foodRecognitionService;
     @MockitoBean private AlertService alertService;
     @MockitoBean private AiEntryService aiEntryService;
     @MockitoBean private CareRelationshipService careRelationshipService;
     @MockitoBean private AuditLogService auditLogService;
+    @MockitoBean private ReminderService reminderService;
+    @MockitoBean private DependentService dependentService;
     @MockitoBean private UserRepository userRepository;
 
     @BeforeEach
     void setUp() {
         // Every account is active and still has the role of its token.
-        when(userRepository.findActiveUserRole(anyLong())).thenAnswer(call -> USER_IDS.entrySet().stream()
+        when(userRepository.findRoleForOpenSession(anyLong(), any(), any())).thenAnswer(call -> USER_IDS.entrySet().stream()
                 .filter(e -> e.getValue().equals(call.getArgument(0))).map(Map.Entry::getKey).findFirst());
         // The controllers that read the service's answer get one (the others return the mock's null as an empty body).
         when(glucoseLogService.create(anyLong(), anyLong(), any())).thenReturn(CreateResult.existing(null));
@@ -185,6 +222,11 @@ class AuthorizationMatrixTest {
         when(mealLogService.create(anyLong(), anyLong(), any())).thenReturn(CreateResult.existing(null));
         when(activityLogService.create(anyLong(), anyLong(), any())).thenReturn(CreateResult.existing(null));
         when(aiEntryService.save(anyLong(), anyLong(), any())).thenReturn(new AiEntriesResponse(0, List.of()));
+        when(reminderService.create(anyLong(), anyLong(), any())).thenReturn(new ReminderResponse(1, 5, null, null,
+                null, null, null, List.of(), "UTC", true, 0, null, null, null));
+        when(dependentService.create(anyLong(), any())).thenReturn(new DependentResponse(10, "Can", "Kaya", null, null,
+                null, 1));
+        when(reminderService.reportEvent(anyLong(), anyLong(), anyLong(), any())).thenReturn(CreateResult.existing(null));
     }
 
     @Test
@@ -235,6 +277,15 @@ class AuthorizationMatrixTest {
             return multipart(path).file(new MockMultipartFile("audio", "r.m4a", "audio/mp4", new byte[] { 1 }))
                     .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenFor(role));
         }
+        if (endpoint.equals("POST /api/v1/ai/food")) {
+            // A meal photo, not JSON (same reason).
+            return multipart(path).file(new MockMultipartFile("image", "meal.jpg", "image/jpeg", new byte[] { 1 }))
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenFor(role));
+        }
+        if (endpoint.equals("GET /api/v1/ai/food/search")) {
+            // q is required: without it every role would get 400 before the role check.
+            request.param("q", "pizza");
+        }
         if (!methodAndPath[0].equals("GET") && !methodAndPath[0].equals("DELETE")) {
             request.contentType(MediaType.APPLICATION_JSON).content(bodyFor(endpoint));
         }
@@ -254,6 +305,6 @@ class AuthorizationMatrixTest {
     private String tokenFor(Role role) {
         User user = new User("First", "Last", LocalDate.of(2000, 1, 15), Gender.OTHER, role, "u@example.com", "hash");
         ReflectionTestUtils.setField(user, "id", USER_IDS.get(role));
-        return new JwtService(jwtEncoder, jwtProperties, Clock.systemUTC()).generateToken(user);
+        return new JwtService(jwtEncoder, jwtProperties, Clock.systemUTC()).generateToken(user, java.util.UUID.randomUUID());
     }
 }

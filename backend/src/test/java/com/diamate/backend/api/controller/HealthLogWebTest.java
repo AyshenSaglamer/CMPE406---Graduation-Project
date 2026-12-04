@@ -68,6 +68,7 @@ import com.diamate.backend.security.ProblemDetailSecurityHandler;
 import com.diamate.backend.security.SecurityConfig;
 import com.diamate.backend.service.ActivityLogService;
 import com.diamate.backend.service.AiService;
+import com.diamate.backend.service.FoodRecognitionService;
 import com.diamate.backend.service.CreateResult;
 import com.diamate.backend.service.GlucoseLogService;
 import com.diamate.backend.service.InsulinLogService;
@@ -119,12 +120,15 @@ class HealthLogWebTest {
     private AiService aiService;
 
     @MockitoBean
+    private FoodRecognitionService foodRecognitionService;
+
+    @MockitoBean
     private UserRepository userRepository;
 
     // Every test account exists, is active and still has the role written in its token.
     @BeforeEach
     void everyAccountIsActive() {
-        when(userRepository.findActiveUserRole(anyLong())).thenAnswer(call -> Optional.of(roleOf(call.getArgument(0))));
+        when(userRepository.findRoleForOpenSession(anyLong(), any(), any())).thenAnswer(call -> Optional.of(roleOf(call.getArgument(0))));
     }
 
     // ---------- authentication and roles ----------
@@ -138,8 +142,9 @@ class HealthLogWebTest {
     }
 
     @Test
-    void onlyPatientsCanWriteLogs() throws Exception {
-        for (long id : new long[] { CLINICIAN_ID, CAREGIVER_ID, ADMIN_ID }) {
+    void cliniciansAndAdminsCannotWriteLogs() throws Exception {
+        // A caregiver passes the role check (they may manage a dependent, V12); the service decides which patient.
+        for (long id : new long[] { CLINICIAN_ID, ADMIN_ID }) {
             as(post(GLUCOSE_URL, PATIENT_ID).contentType(MediaType.APPLICATION_JSON).content(VALID_GLUCOSE), id)
                     .andExpect(status().isForbidden())
                     .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
@@ -396,7 +401,7 @@ class HealthLogWebTest {
                         null, MEASURED, null, InsulinSource.MANUAL, null, null, MEASURED, MEASURED)));
         when(mealLogService.create(eq(PATIENT_ID), eq(PATIENT_ID), any())).thenReturn(CreateResult.created(
                 new MealLogResponse(2L, PATIENT_ID, MealType.LUNCH, MEASURED, null, new BigDecimal("45.0"), null, null,
-                        null, MealSource.MANUAL, null, null, MEASURED, MEASURED)));
+                        null, MealSource.MANUAL, null, null, null, MEASURED, MEASURED)));
         when(activityLogService.create(eq(PATIENT_ID), eq(PATIENT_ID), any())).thenReturn(CreateResult.created(
                 new ActivityLogResponse(3L, PATIENT_ID, "walking", MEASURED, new BigDecimal("30.0"), null, null, null,
                         null, ActivitySource.MANUAL, null, null, MEASURED, MEASURED)));
@@ -438,11 +443,19 @@ class HealthLogWebTest {
     // ---------- AI ----------
 
     @Test
-    void aiParseIsForPatientsOnly() throws Exception {
+    void aiParseIsForPatientsAndCaregiversOnly() throws Exception {
+        // A caregiver may use the assistant for the family member they manage; nothing is saved here.
+        for (long id : new long[] { CLINICIAN_ID, ADMIN_ID }) {
+            as(post("/api/v1/ai/parse").contentType(MediaType.APPLICATION_JSON).content("{\"text\":\"glucose 130\"}"),
+                    id)
+                    .andExpect(status().isForbidden());
+        }
+        verifyNoInteractions(aiService);
+
+        when(aiService.parse("glucose 130")).thenReturn(new AiParseResponse("SUCCESS", 0, List.of(), null));
         as(post("/api/v1/ai/parse").contentType(MediaType.APPLICATION_JSON).content("{\"text\":\"glucose 130\"}"),
                 CAREGIVER_ID)
-                .andExpect(status().isForbidden());
-        verifyNoInteractions(aiService);
+                .andExpect(status().isOk());
     }
 
     @Test
@@ -498,7 +511,7 @@ class HealthLogWebTest {
     private String tokenFor(long userId, Role role) {
         User user = new User("First", "Last", LocalDate.of(2000, 1, 15), Gender.OTHER,  role, "u" + userId + "@example.com", "hash");
         ReflectionTestUtils.setField(user, "id", userId);
-        return new JwtService(jwtEncoder, jwtProperties, Clock.systemUTC()).generateToken(user);
+        return new JwtService(jwtEncoder, jwtProperties, Clock.systemUTC()).generateToken(user, java.util.UUID.randomUUID());
     }
 
     private static Role roleOf(long id) {

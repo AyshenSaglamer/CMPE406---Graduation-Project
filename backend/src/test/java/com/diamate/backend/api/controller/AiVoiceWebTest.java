@@ -45,6 +45,7 @@ import com.diamate.backend.security.JwtService;
 import com.diamate.backend.security.ProblemDetailSecurityHandler;
 import com.diamate.backend.security.SecurityConfig;
 import com.diamate.backend.service.AiService;
+import com.diamate.backend.service.FoodRecognitionService;
 
 /**
  * POST /api/v1/ai/voice: a recording as multipart/form-data, only for patients. The checks of the file are in
@@ -77,11 +78,14 @@ class AiVoiceWebTest {
     private AiService aiService;
 
     @MockitoBean
+    private FoodRecognitionService foodRecognitionService;
+
+    @MockitoBean
     private UserRepository userRepository;
 
     @BeforeEach
     void accountsAreActive() {
-        when(userRepository.findActiveUserRole(anyLong()))
+        when(userRepository.findRoleForOpenSession(anyLong(), any(), any()))
                 .thenAnswer(call -> Optional.ofNullable(ROLES.get((Long) call.getArgument(0))));
     }
 
@@ -145,7 +149,7 @@ class AiVoiceWebTest {
         User user = new User("First", "Last", LocalDate.of(2000, 1, 15), Gender.OTHER, ROLES.get(userId),
                 userId + "@example.com", "hash");
         ReflectionTestUtils.setField(user, "id", userId);
-        String token = new JwtService(jwtEncoder, jwtProperties, Clock.systemUTC()).generateToken(user);
+        String token = new JwtService(jwtEncoder, jwtProperties, Clock.systemUTC()).generateToken(user, java.util.UUID.randomUUID());
         return mockMvc.perform(request.header(HttpHeaders.AUTHORIZATION, "Bearer " + token));
     }
 }
