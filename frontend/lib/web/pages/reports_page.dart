@@ -317,6 +317,9 @@ class _ReportsPageState extends State<ReportsPage> {
     String n(double? v, String unit) =>
         v == null ? '–' : '${formatReportNumber(v)} $unit';
     String pct(double v) => '${v.round()} %';
+    // A kind that is not shared was not read: "0 doses" would be wrong.
+    String shared(String kind, String value) =>
+        r.notShared.contains(kind) ? 'Not shared' : value;
 
     final tiles = <(String, String)>[
       ('Glucose readings', '${r.glucose.length}'),
@@ -331,10 +334,14 @@ class _ReportsPageState extends State<ReportsPage> {
           r.glucose.isEmpty
               ? '–'
               : '${pct(r.belowRangePercent)} / ${pct(r.aboveRangePercent)}'),
-      ('Insulin', '${r.insulin.length} doses · ${n(r.insulinTotal, 'units')}'),
-      ('Meals', '${r.meals.length} · ${n(r.carbsTotal, 'g carbs')}'),
+      ('Insulin',
+          shared('Insulin',
+              '${r.insulin.length} doses · ${n(r.insulinTotal, 'units')}')),
+      ('Meals',
+          shared('Meals', '${r.meals.length} · ${n(r.carbsTotal, 'g carbs')}')),
       ('Activity',
-          '${r.activities.length} · ${n(r.activityMinutes, 'min')}'),
+          shared('Activity',
+              '${r.activities.length} · ${n(r.activityMinutes, 'min')}')),
     ];
 
     return Column(

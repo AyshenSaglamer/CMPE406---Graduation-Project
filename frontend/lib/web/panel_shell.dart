@@ -9,10 +9,18 @@ import 'panel_sections.dart';
 /// The signed-in web panel: side menu on the left, the chosen page on the
 /// right. On a narrow window the menu moves into a drawer.
 class PanelShell extends StatefulWidget {
-  const PanelShell({super.key, required this.user, required this.onSignOut});
+  const PanelShell({
+    super.key,
+    required this.user,
+    required this.onSignOut,
+    this.sections,
+  });
 
   final AppUser user;
   final Future<void> Function() onSignOut;
+
+  /// Defaults to [panelSectionsFor] the user's role; tests pass their own.
+  final List<PanelSection>? sections;
 
   @override
   State<PanelShell> createState() => _PanelShellState();
@@ -23,7 +31,14 @@ class _PanelShellState extends State<PanelShell> {
 
   int selected = 0;
 
-  List<PanelSection> get sections => panelSectionsFor(widget.user.role);
+  /// One key per section: when the window crosses [wideLayoutWidth] the page
+  /// moves from beside the menu into the drawer layout (or back), and the
+  /// global key carries its state along (an open patient, a typed note)
+  /// instead of starting the page again.
+  final _pageKeys = <String, GlobalKey>{};
+
+  List<PanelSection> get sections =>
+      widget.sections ?? panelSectionsFor(widget.user.role);
 
   void select(int index) => setState(() => selected = index);
 
@@ -44,7 +59,10 @@ class _PanelShellState extends State<PanelShell> {
           },
           onSignOut: widget.onSignOut,
         );
-        final page = _SectionPage(section: section);
+        final page = _SectionPage(
+          key: _pageKeys.putIfAbsent(section.title, GlobalKey.new),
+          section: section,
+        );
 
         if (wide) {
           return Scaffold(
@@ -206,7 +224,7 @@ class _MenuItem extends StatelessWidget {
 }
 
 class _SectionPage extends StatelessWidget {
-  const _SectionPage({required this.section});
+  const _SectionPage({super.key, required this.section});
 
   final PanelSection section;
 
