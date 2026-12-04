@@ -5,6 +5,7 @@ import '../data/glucose_store.dart';
 import '../data/insulin_store.dart';
 import '../data/meal_store.dart';
 import '../data/offline_queue.dart';
+import '../data/recommendation_store.dart';
 import '../data/reminder_store.dart';
 import '../navigation/session_navigation.dart';
 import '../services/api_exception.dart';
@@ -15,6 +16,7 @@ import 'activity_entry_screen.dart';
 import 'ai_assistant_screen.dart';
 import 'care_team_screen.dart';
 import 'csv_import_screen.dart';
+import 'doctor_notes_screen.dart';
 import 'glucose_chart_screen.dart';
 import 'glucose_entry_screen.dart';
 import 'insulin_entry_screen.dart';
@@ -359,6 +361,131 @@ class _MyAlertsCardState extends State<_MyAlertsCard> {
   }
 }
 
+/// Notes from the patient's doctors (written on the web panel). Hidden until
+/// there is at least one note, so a patient without a doctor sees nothing;
+/// highlighted while some are unread.
+class _DoctorNotesCard extends StatefulWidget {
+  const _DoctorNotesCard();
+
+  @override
+  State<_DoctorNotesCard> createState() => _DoctorNotesCardState();
+}
+
+class _DoctorNotesCardState extends State<_DoctorNotesCard> {
+  int total = 0;
+  int unread = 0;
+  Recommendation? latest;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final id = authService.currentUser?.id;
+    if (id == null) {
+      return;
+    }
+
+    try {
+      final notes = await recommendationStore.list(id);
+      if (mounted) {
+        setState(() {
+          total = notes.length;
+          unread = notes.where((n) => !n.isRead).length;
+          latest = notes.isEmpty ? null : notes.first;
+        });
+      }
+    } on ApiException {
+      // Not shown: the card simply stays hidden.
+    }
+  }
+
+  Future<void> _open() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const DoctorNotesScreen()),
+    );
+    if (mounted) {
+      _load();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final note = latest;
+    if (total == 0 || note == null) {
+      return const SizedBox.shrink();
+    }
+
+    const blue = Color(0xFF168AF7);
+    final hasNew = unread > 0;
+    final text = hasNew
+        ? (unread == 1
+            ? '1 new note from ${note.doctorName}'
+            : '$unread new notes from your doctor')
+        : 'Latest from ${note.doctorName}: ${note.message}';
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Material(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: _open,
+          child: Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: hasNew ? blue : const Color(0xFFE9EEF5),
+              ),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.medical_services_outlined, color: blue),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Doctor Notes',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        text,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight:
+                              hasNew ? FontWeight.w700 : FontWeight.w400,
+                          color: hasNew ? blue : const Color(0xFF718096),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  color: Color(0xFF9AA8B7),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _HomeTab extends StatelessWidget {
   const _HomeTab();
   void _open(BuildContext context, Widget screen) {
@@ -378,6 +505,7 @@ class _HomeTab extends StatelessWidget {
           const SizedBox(height: 14),
           const _OfflineBanner(),
           const _MyAlertsCard(),
+          const _DoctorNotesCard(),
           // ----------------------------
           // HEALTH METRICS
           // ----------------------------
@@ -1499,6 +1627,14 @@ class _MoreTab extends StatelessWidget {
           subtitle: 'Share your data with your doctor or family',
           onTap: () {
             _open(context, const CareTeamScreen());
+          },
+        ),
+        _MoreTile(
+          icon: Icons.medical_services_outlined,
+          title: 'Doctor Notes',
+          subtitle: 'Notes and recommendations from your doctor',
+          onTap: () {
+            _open(context, const DoctorNotesScreen());
           },
         ),
         _MoreTile(
