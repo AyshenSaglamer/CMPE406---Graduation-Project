@@ -597,7 +597,10 @@ class RangeBar extends StatelessWidget {
       borderRadius: BorderRadius.circular(height),
       child: SizedBox(
         height: height,
+        // stretch: a ColoredBox without a child is only as tall as it must be,
+        // which in a plain Row is 0 px, so the bar would not show at all.
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (flex(below) > 0)
               Expanded(

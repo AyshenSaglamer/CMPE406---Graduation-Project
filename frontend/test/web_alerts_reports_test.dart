@@ -268,6 +268,8 @@ void main() {
       expect(loads.last, '7 05.11.2026-04.12.2026');
       expect(find.text('150 mg/dL'), findsOneWidget);
       expect(find.text('50 %'), findsOneWidget);
+      // Nil does not share activity: its tile says so instead of "0".
+      expect(find.text('Not shared'), findsOneWidget);
 
       await tester.tap(find.text('Download CSV'));
       await tester.pumpAndSettle();

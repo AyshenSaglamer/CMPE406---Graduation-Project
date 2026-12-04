@@ -61,7 +61,7 @@ class PatientSummary {
         'TYPE_1' => 'Type 1',
         'TYPE_2' => 'Type 2',
         'GESTATIONAL' => 'Gestational',
-        'OTHER' => 'Other type',
+        'OTHER' => 'Diabetes',
         _ => 'Type not set',
       };
 

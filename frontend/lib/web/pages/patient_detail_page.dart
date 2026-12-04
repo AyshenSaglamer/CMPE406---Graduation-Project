@@ -392,52 +392,64 @@ class _StatsRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = stats;
-    return Wrap(
-      spacing: 16,
-      runSpacing: 16,
-      children: [
-        _Stat(
-          label: 'Time in range',
-          value: '${s.timeInRangePct.round()} %',
-          hint: 'Target: over 70 %',
-          ok: s.timeInRangePct >= 70,
-          extra: RangeBar(
-            below: s.timeBelowRangePct,
-            inRange: s.timeInRangePct,
-            above: s.timeAboveRangePct,
-          ),
+    final cards = <_Stat>[
+      _Stat(
+        label: 'Time in range',
+        value: '${s.timeInRangePct.round()} %',
+        hint: 'Target: over 70 %',
+        ok: s.timeInRangePct >= 70,
+        extra: RangeBar(
+          below: s.timeBelowRangePct,
+          inRange: s.timeInRangePct,
+          above: s.timeAboveRangePct,
         ),
+      ),
+      _Stat(
+        label: 'Below range',
+        value: '${s.timeBelowRangePct.round()} %',
+        hint: 'Target: under 4 %',
+        ok: s.timeBelowRangePct < 4,
+      ),
+      _Stat(
+        label: 'Above range',
+        value: '${s.timeAboveRangePct.round()} %',
+        hint: 'Target: under 25 %',
+        ok: s.timeAboveRangePct <= 25,
+      ),
+      _Stat(
+        label: 'Average glucose',
+        value: '${s.mean.round()} mg/dL',
+        hint: '${s.readings} readings · ${s.min.round()}–${s.max.round()}',
+      ),
+      _Stat(
+        label: 'GMI (estimated HbA1c)',
+        value: '${s.gmiPct.toStringAsFixed(1)} %',
+        hint: 'From the average glucose',
+      ),
+      if (s.cvPct != null)
         _Stat(
-          label: 'Below range',
-          value: '${s.timeBelowRangePct.round()} %',
-          hint: 'Target: under 4 %',
-          ok: s.timeBelowRangePct < 4,
+          label: 'Variability (CV)',
+          value: '${s.cvPct!.round()} %',
+          hint: 'Target: 36 % or less',
+          ok: s.cvPct! <= 36,
         ),
-        _Stat(
-          label: 'Above range',
-          value: '${s.timeAboveRangePct.round()} %',
-          hint: 'Target: under 25 %',
-          ok: s.timeAboveRangePct <= 25,
-        ),
-        _Stat(
-          label: 'Average glucose',
-          value: '${s.mean.round()} mg/dL',
-          hint: '${s.readings} readings · ${s.min.round()}–${s.max.round()}',
-        ),
-        _Stat(
-          label: 'GMI (estimated HbA1c)',
-          value: '${s.gmiPct.toStringAsFixed(1)} %',
-          hint: 'From the average glucose',
-        ),
-        if (s.cvPct != null)
-          _Stat(
-            label: 'Variability (CV)',
-            value: '${s.cvPct!.round()} %',
-            hint: 'Target: 36 % or less',
-            ok: s.cvPct! <= 36,
-          ),
-      ],
-    );
+    ];
+    const gap = 16.0;
+    const minWidth = 160.0;
+    // As many equal columns as fit, so the cards share the width instead of
+    // leaving one alone on a second row.
+    return LayoutBuilder(builder: (context, constraints) {
+      final columns = ((constraints.maxWidth + gap) ~/ (minWidth + gap))
+          .clamp(1, cards.length);
+      final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
+      return Wrap(
+        spacing: gap,
+        runSpacing: gap,
+        children: [
+          for (final card in cards) SizedBox(width: width, child: card),
+        ],
+      );
+    });
   }
 }
 
@@ -464,7 +476,6 @@ class _Stat extends StatelessWidget {
         ? DiaMateTheme.textPrimary
         : (ok! ? DiaMateTheme.success : DiaMateTheme.warning);
     return Container(
-      width: 200,
       padding: const EdgeInsets.all(16),
       decoration: panelCardDecoration,
       child: Column(

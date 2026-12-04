@@ -219,4 +219,30 @@ void main() {
     expect(timeAgo(now.subtract(const Duration(days: 1)), now: now), '1 day ago');
     expect(timeAgo(DateTime(2026, 11, 2, 9), now: now), '02.11.2026');
   });
+  testWidgets('the range bar is drawn 8 px tall in its colours',
+      (tester) async {
+    await tester.pumpWidget(const MaterialApp(
+      home: Scaffold(
+        body: SizedBox(
+          width: 200,
+          child: RangeBar(below: 10, inRange: 70, above: 20),
+        ),
+      ),
+    ));
+
+    final boxes = tester
+        .widgetList<ColoredBox>(find.descendant(
+            of: find.byType(RangeBar), matching: find.byType(ColoredBox)))
+        .toList();
+    expect(boxes.map((b) => b.color), [
+      GlucoseColors.below,
+      GlucoseColors.inRange,
+      GlucoseColors.above,
+    ]);
+    for (final box in find
+        .descendant(of: find.byType(RangeBar), matching: find.byType(ColoredBox))
+        .evaluate()) {
+      expect(tester.getSize(find.byWidget(box.widget)).height, 8);
+    }
+  });
 }

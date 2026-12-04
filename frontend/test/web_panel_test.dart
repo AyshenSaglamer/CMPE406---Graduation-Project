@@ -3,12 +3,14 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gradia/models/app_user.dart';
 import 'package:gradia/models/user_role.dart';
 import 'package:gradia/services/api_client.dart';
 import 'package:gradia/services/auth_service.dart';
 import 'package:gradia/services/token_storage.dart';
 import 'package:gradia/web/panel_app.dart';
 import 'package:gradia/web/panel_sections.dart';
+import 'package:gradia/web/panel_shell.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
@@ -191,5 +193,37 @@ void main() {
 
     expect(find.text('Health reports of your patients.'), findsOneWidget);
     expect(find.text('Doctor panel'), findsNothing); // drawer closed again
+  });
+  testWidgets('a page keeps its state when the window crosses the breakpoint',
+      (tester) async {
+    desktopWindow(tester, width: 1400);
+    await tester.pumpWidget(MaterialApp(
+      home: PanelShell(
+        user: const AppUser(
+          id: 2, firstName: 'Elif', lastName: 'Kaya',
+          email: 'doctor@example.com', role: UserRole.doctor,
+        ),
+        onSignOut: () async {},
+        sections: [
+          PanelSection(
+            title: 'Notes',
+            icon: Icons.note,
+            description: 'A page with state.',
+            builder: (_) => const TextField(),
+          ),
+        ],
+      ),
+    ));
+    await tester.enterText(find.byType(TextField), 'half-written note');
+
+    // Narrow: the menu moves into a drawer; then wide again.
+    desktopWindow(tester, width: 700);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Open navigation menu'), findsOneWidget);
+    expect(find.text('half-written note'), findsOneWidget);
+
+    desktopWindow(tester, width: 1400);
+    await tester.pumpAndSettle();
+    expect(find.text('half-written note'), findsOneWidget);
   });
 }
