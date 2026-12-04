@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../models/user_role.dart';
+import 'pages/alerts_page.dart';
 import 'pages/patients_section.dart';
+import 'pages/reports_page.dart';
 import 'panel_placeholder_page.dart';
 
 /// One item of the web panel's side menu and the page it opens.
@@ -50,18 +52,13 @@ final _doctorSections = <PanelSection>[
     title: 'Alerts',
     icon: Icons.notifications_active_rounded,
     description: 'Glucose alerts of your patients.',
-    builder: (_) => const PanelPlaceholderPage(planned: [
-      'Open alerts of every patient, newest first',
-      'Open the patient from an alert',
-    ]),
+    builder: (_) => const AlertsSection(),
   ),
   PanelSection(
     title: 'Reports',
     icon: Icons.description_rounded,
     description: 'Health reports of your patients.',
-    builder: (_) => const PanelPlaceholderPage(planned: [
-      'PDF / CSV health report of a patient for a chosen period',
-    ]),
+    builder: (_) => const ReportsPage(),
   ),
 ];
 

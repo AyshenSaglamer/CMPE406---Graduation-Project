@@ -6,6 +6,7 @@ import '../../data/patient_detail_store.dart';
 import '../../data/recommendation_store.dart';
 import '../../services/api_exception.dart';
 import '../../theme/app_theme.dart';
+import '../widgets/alert_row.dart';
 import '../widgets/glucose_trend_chart.dart';
 import '../widgets/notes_card.dart';
 import '../widgets/panel_card.dart';
@@ -25,6 +26,7 @@ class PatientDetailPage extends StatefulWidget {
     this.store,
     this.notesStore,
     this.now,
+    this.backLabel = 'All patients',
   });
 
   final int patientId;
@@ -32,6 +34,9 @@ class PatientDetailPage extends StatefulWidget {
   /// Shown while the patient loads.
   final String name;
   final VoidCallback onBack;
+
+  /// The back button's text: where [onBack] goes.
+  final String backLabel;
 
   /// Defaults to the app's [patientDetailStore]; tests pass their own.
   final PatientDetailStore? store;
@@ -126,7 +131,7 @@ class _PatientDetailPageState extends State<PatientDetailPage> {
           child: TextButton.icon(
             onPressed: widget.onBack,
             icon: const Icon(Icons.arrow_back_rounded, size: 18),
-            label: const Text('All patients'),
+            label: Text(widget.backLabel),
           ),
         ),
         const SizedBox(height: 8),
@@ -515,89 +520,13 @@ class _AlertsCard extends StatelessWidget {
               : Column(
                   children: [
                     for (final a in alerts.take(shown))
-                      _AlertRow(
+                      AlertRow(
                         alert: a,
                         busy: busy.contains(a.id),
                         onChange: (status) => onChange(a, status),
                       ),
                   ],
                 ),
-    );
-  }
-}
-
-class _AlertRow extends StatelessWidget {
-  const _AlertRow({
-    required this.alert,
-    required this.busy,
-    required this.onChange,
-  });
-
-  final PatientAlert alert;
-  final bool busy;
-  final ValueChanged<String> onChange;
-
-  @override
-  Widget build(BuildContext context) {
-    final a = alert;
-    final color = a.isCritical ? DiaMateTheme.danger : DiaMateTheme.warning;
-    final statusLabel = switch (a.status) {
-      PatientAlert.open => 'Open',
-      PatientAlert.acknowledged => 'Seen',
-      PatientAlert.resolved => 'Resolved',
-      _ => 'Dismissed',
-    };
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Row(
-        children: [
-          Icon(
-            a.isClosed
-                ? Icons.check_circle_outline_rounded
-                : Icons.warning_amber_rounded,
-            color: a.isClosed ? DiaMateTheme.textSecondary : color,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  a.valueMgdl == null
-                      ? a.typeLabel
-                      : '${a.typeLabel} · ${a.valueMgdl!.round()} mg/dL',
-                  style: const TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: DiaMateTheme.textPrimary),
-                ),
-                Text(
-                  '${timeAgo(a.triggeredAt.toLocal())} · $statusLabel',
-                  style: const TextStyle(
-                      fontSize: 12, color: DiaMateTheme.textSecondary),
-                ),
-              ],
-            ),
-          ),
-          if (busy)
-            const SizedBox(
-              width: 18,
-              height: 18,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
-          else if (!a.isClosed) ...[
-            if (a.status == PatientAlert.open)
-              TextButton(
-                onPressed: () => onChange(PatientAlert.acknowledged),
-                child: const Text('Mark seen'),
-              ),
-            TextButton(
-              onPressed: () => onChange(PatientAlert.resolved),
-              child: const Text('Resolve'),
-            ),
-          ],
-        ],
-      ),
     );
   }
 }
