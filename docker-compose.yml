@@ -1,49 +1,143 @@
-services:
+# Full DiaMate stack: Nginx (HTTPS) -> Spring Boot backend -> PostgreSQL, plus the FastAPI AI and food photo services.
+#
+#   cp .env.example .env                 # set POSTGRES_PASSWORD, APP_DB_PASSWORD and JWT_SECRET
+#   ./nginx/make-dev-cert.sh             # self-signed certificate for local testing (nginx/ssl/, not in Git)
+#   docker compose up -d --build
+#   curl -k https://localhost:8443/actuator/health
+#
+# Only Nginx is reachable from outside. The backend, the AI services and the database are on the compose network
+# only (expose, no ports), so nothing can skip Nginx/TLS or reach the database directly.
+#
+# Two database accounts (least privilege): the owner (POSTGRES_USER) is used only by the short-lived migrate service
+# that applies the Flyway migrations and then exits; the backend connects as diamate_app (APP_DB_PASSWORD), which can
+# read and write data but cannot change the schema, alter audit_logs or turn off its append-only trigger.
+# For backend/docker-compose.yml (database only, for running the backend from the IDE) see backend/README.md.
 
-  web:
-    image: nginx:alpine
+services:
+  nginx:
+    image: nginx:1.27-alpine
     ports:
-      - "8081:80"
-      - "8443:443"
+      # HTTP only redirects to HTTPS (see nginx/default.conf.template).
+      - "${HTTP_PORT:-8081}:80"
+      - "${HTTPS_PORT:-8443}:443"
+    environment:
+      # The redirect from HTTP must point at the host's HTTPS port, not at 443 inside the container.
+      HTTPS_PORT: ${HTTPS_PORT:-8443}
+      # "_" answers any host name (development). Production sets the domain (docker-compose.prod.yml).
+      SERVER_NAME: ${SERVER_NAME:-_}
+      SSL_CERTIFICATE: /etc/nginx/ssl/server.crt
+      SSL_CERTIFICATE_KEY: /etc/nginx/ssl/server.key
+      # Rate limit for /api/v1/auth/ (login, register) per client IP; see nginx/default.conf.template.
+      AUTH_RATE_LIMIT: ${AUTH_RATE_LIMIT:-10r/m}
+      AUTH_RATE_BURST: ${AUTH_RATE_BURST:-5}
     volumes:
-      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
-      - ./ssl:/etc/nginx/ssl:ro
+      # The official image runs envsubst on /etc/nginx/templates/*.template (only for variables that are set).
+      - ./nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./nginx/ssl:/etc/nginx/ssl:ro
     depends_on:
       - backend
+    restart: unless-stopped
 
   backend:
     build:
       context: ./backend
     environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://database:5432/diamate
-      SPRING_DATASOURCE_USERNAME: postgres
-      SPRING_DATASOURCE_PASSWORD: diamate
-      JWT_SECRET: ${JWT_SECRET}
+      POSTGRES_HOST: database
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-diamate}
+      # The application role (Database/sql/10_grants.sql): data only, no DDL. It never gets the owner's password.
+      POSTGRES_USER: diamate_app
+      POSTGRES_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD in .env}
+      # Container-to-container traffic on the private compose network.
+      POSTGRES_SSLMODE: disable
+      # Migrations are applied by the migrate service with the owner account; diamate_app could not run them anyway.
+      SPRING_FLYWAY_ENABLED: "false"
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env (openssl rand -base64 64)}
+      # Access token lifetime. The app gets a new one with its refresh token (POST /api/v1/auth/refresh), so it can
+      # be short; a logout ends both at once (auth_sessions, V11).
+      JWT_EXPIRATION: ${JWT_EXPIRATION:-15m}
+      JWT_REFRESH_EXPIRATION: ${JWT_REFRESH_EXPIRATION:-30d}
+      # Swagger UI and /v3/api-docs: off unless asked for (see DiaMate/docs/DEVELOPER_GUIDE.md).
+      API_DOCS_ENABLED: ${API_DOCS_ENABLED:-false}
       AI_SERVICE_BASE_URL: http://ai-service:8000
+      FOOD_VISION_BASE_URL: http://food-vision:8001
     expose:
       - "8080"
     depends_on:
-      - database
-      - ai-service
+      migrate:
+        condition: service_completed_successfully
+      ai-service:
+        condition: service_started
+    restart: unless-stopped
+
+  # Applies the Flyway migrations (backend/src/main/resources/db/migration) as the database owner, then exits. Same
+  # Flyway version and baseline settings as the backend's own (spring.flyway in application.yml), so a database that
+  # the backend migrated before (e.g. Neon) and one migrated here have the same history.
+  migrate:
+    image: flyway/flyway:12.4.0
+    command: migrate
+    environment:
+      FLYWAY_URL: jdbc:postgresql://database:5432/${POSTGRES_DB:-diamate}
+      FLYWAY_USER: ${POSTGRES_USER:-diamate}
+      FLYWAY_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      FLYWAY_LOCATIONS: filesystem:/flyway/sql
+      FLYWAY_BASELINE_ON_MIGRATE: "true"
+      FLYWAY_BASELINE_VERSION: "1"
+      FLYWAY_BASELINE_DESCRIPTION: Database SQL package (Database/sql)
+    volumes:
+      - ./backend/src/main/resources/db/migration:/flyway/sql:ro
+    depends_on:
+      database:
+        condition: service_healthy
+    restart: "no"
 
   ai-service:
     build:
       context: ./ai-service
     environment:
-      WHISPER_MODEL_SIZE: base
+      WHISPER_MODEL_SIZE: ${WHISPER_MODEL_SIZE:-base}
     expose:
       - "8000"
+    restart: unless-stopped
+
+  # Ayşenur's food photo service (ResNet50, POST /predict-food), called only by the backend (POST /api/v1/ai/food).
+  # Needs food-vision-service/models/best_resnet50_foodvision.pth (not in Git) at build time. The backend does not
+  # wait for it: without it the rest of the stack still works and /api/v1/ai/food answers 503.
+  food-vision:
+    build:
+      context: ./food-vision-service
+    expose:
+      - "8001"
+    restart: unless-stopped
 
   database:
     image: postgres:17
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: diamate
-      POSTGRES_DB: diamate
-    ports:
-      - "5432:5432"
+      POSTGRES_DB: ${POSTGRES_DB:-diamate}
+      POSTGRES_USER: ${POSTGRES_USER:-diamate}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      # Read once by Database/docker/08_app_role_login.sql to let diamate_app log in.
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD in .env}
+    # No ports: only the backend connects. To look inside: docker compose exec database psql -U diamate diamate
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql/data
+      # Baseline schema (Flyway version 1) on the first start of an empty volume, the same scripts and order as the
+      # Testcontainers tests (PostgresIntegrationTest). The migrate service then applies V2, V3, ...
+      - ./Database/sql/01_extensions_roles.sql:/docker-entrypoint-initdb.d/00_01_extensions_roles.sql:ro
+      - ./Database/sql/02_research_schema.sql:/docker-entrypoint-initdb.d/01_02_research_schema.sql:ro
+      - ./Database/sql/04_research_keys_indexes.sql:/docker-entrypoint-initdb.d/02_04_research_keys_indexes.sql:ro
+      - ./Database/sql/06_app_schema.sql:/docker-entrypoint-initdb.d/03_06_app_schema.sql:ro
+      - ./Database/sql/06b_app_column_comments.sql:/docker-entrypoint-initdb.d/04_06b_app_column_comments.sql:ro
+      - ./Database/sql/07_app_functions_views.sql:/docker-entrypoint-initdb.d/05_07_app_functions_views.sql:ro
+      - ./Database/sql/08_reference_seed.sql:/docker-entrypoint-initdb.d/06_08_reference_seed.sql:ro
+      - ./Database/sql/10_grants.sql:/docker-entrypoint-initdb.d/07_10_grants.sql:ro
+      - ./Database/docker/08_app_role_login.sql:/docker-entrypoint-initdb.d/08_app_role_login.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
 
 volumes:
-  postgres_data:
+  pgdata:

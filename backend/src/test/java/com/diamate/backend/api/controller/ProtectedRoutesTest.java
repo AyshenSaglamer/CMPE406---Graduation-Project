@@ -30,7 +30,9 @@ import com.diamate.backend.security.SecurityConfig;
 import com.diamate.backend.service.ActivityLogService;
 import com.diamate.backend.service.AiEntryService;
 import com.diamate.backend.service.AiService;
+import com.diamate.backend.service.FoodRecognitionService;
 import com.diamate.backend.service.AlertService;
+import com.diamate.backend.service.DependentService;
 import com.diamate.backend.service.AuditLogService;
 import com.diamate.backend.service.AuthService;
 import com.diamate.backend.service.CareRelationshipService;
@@ -38,6 +40,7 @@ import com.diamate.backend.service.GlucoseLogService;
 import com.diamate.backend.service.InsulinLogService;
 import com.diamate.backend.service.MealLogService;
 import com.diamate.backend.service.PatientService;
+import com.diamate.backend.service.ReminderService;
 import com.diamate.backend.service.UserService;
 
 /**
@@ -54,11 +57,12 @@ class ProtectedRoutesTest {
     private static final Set<String> PUBLIC_ENDPOINTS = Set.of(
             "POST /api/v1/auth/register",
             "POST /api/v1/auth/login",
+            "POST /api/v1/auth/refresh",
             "GET /api/v1/health");
 
-    // 48 controller endpoints (+ /actuator/health, which is not a controller). When this changes, update the
+    // 62 controller endpoints (+ /actuator/health, which is not a controller). When this changes, update the
     // endpoint inventory in docs/BACKEND_REVIEW.md, the README and AuthorizationMatrixTest.
-    private static final int ENDPOINT_COUNT = 48;
+    private static final int ENDPOINT_COUNT = 62;
 
     @Autowired
     private MockMvc mockMvc;
@@ -92,6 +96,9 @@ class ProtectedRoutesTest {
     private AiService aiService;
 
     @MockitoBean
+    private FoodRecognitionService foodRecognitionService;
+
+    @MockitoBean
     private AlertService alertService;
 
     @MockitoBean
@@ -102,6 +109,12 @@ class ProtectedRoutesTest {
 
     @MockitoBean
     private AuditLogService auditLogService;
+
+    @MockitoBean
+    private ReminderService reminderService;
+
+    @MockitoBean
+    private DependentService dependentService;
 
     @MockitoBean
     private UserRepository userRepository;
@@ -127,7 +140,7 @@ class ProtectedRoutesTest {
                 .isEqualTo(PUBLIC_ENDPOINTS);
         // A protected endpoint is refused before the controller: no service was called.
         verifyNoInteractions(userService, patientService, glucoseLogService, insulinLogService, mealLogService,
-                activityLogService, aiService, alertService, aiEntryService);
+                activityLogService, aiService, alertService, aiEntryService, reminderService);
     }
 
     /** "METHOD /path" for every controller method; Spring's /error endpoint is left out (it is not an API). */

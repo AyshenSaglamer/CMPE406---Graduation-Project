@@ -1,6 +1,7 @@
 package com.diamate.backend.api.controller;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 
 import org.springframework.format.annotation.DateTimeFormat;
@@ -20,16 +21,21 @@ import org.springframework.web.multipart.MultipartFile;
 
 import com.diamate.backend.ai.AiAnalysis;
 import com.diamate.backend.api.dto.request.AiParseRequest;
+import com.diamate.backend.api.dto.request.FoodNutritionRequest;
 import com.diamate.backend.api.dto.response.AiParseResponse;
 import com.diamate.backend.api.dto.response.AiVoiceResponse;
+import com.diamate.backend.api.dto.response.FoodNutritionResponse;
+import com.diamate.backend.api.dto.response.FoodRecognitionResponse;
+import com.diamate.backend.api.dto.response.FoodSearchResult;
 import com.diamate.backend.security.CurrentUser;
 import com.diamate.backend.service.AiService;
+import com.diamate.backend.service.FoodRecognitionService;
 
 import jakarta.validation.Valid;
 
 /**
- * AI assistant (Dia) and the patient-history analyses. The app talks only to the backend; the backend calls the
- * FastAPI AI service. Nothing here saves data.
+ * AI assistant (Dia), meal photo recognition and the patient-history analyses. The app talks only to the backend; the
+ * backend calls the FastAPI AI service and the food photo service. Nothing here saves data.
  *
  * The analyses (summary, anomaly, data-quality, drift, prediction) share their rules (AiService.patientAnalysis):
  * the patient, or a care team member with the "reports" and "glucose" permissions; from / to optional (default: last
@@ -41,26 +47,60 @@ import jakarta.validation.Valid;
 public class AiController {
 
     private final AiService aiService;
+    private final FoodRecognitionService foodRecognitionService;
 
-    public AiController(AiService aiService) {
+    public AiController(AiService aiService, FoodRecognitionService foodRecognitionService) {
         this.aiService = aiService;
+        this.foodRecognitionService = foodRecognitionService;
     }
 
-    /** Body: {"text": "..."}. What the assistant understood; nothing is saved. */
+    /**
+     * Body: {"text": "..."}. What the assistant understood; nothing is saved. Open to caregivers too, for the family
+     * member they manage: saving goes through /patients/{id}/ai-entries, where checkCanWrite decides the patient.
+     */
     @PostMapping("/parse")
-    @PreAuthorize("hasRole('PATIENT')")
+    @PreAuthorize("hasAnyRole('PATIENT', 'CAREGIVER')")
     public AiParseResponse parse(@Valid @RequestBody AiParseRequest request) {
         return aiService.parse(request.text());
     }
 
     /**
      * multipart/form-data with a field "audio": a WAV, MP3, M4A, WEBM or OGG recording of at most 10 MB. Answers what
-     * the speech-to-text heard and what the assistant understood; nothing is saved.
+     * the speech-to-text heard and what the assistant understood; nothing is saved. Open to caregivers like parse.
      */
     @PostMapping(value = "/voice", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasRole('PATIENT')")
+    @PreAuthorize("hasAnyRole('PATIENT', 'CAREGIVER')")
     public AiVoiceResponse voice(@RequestPart("audio") MultipartFile audio) {
         return aiService.parseVoice(audio);
+    }
+
+    /**
+     * multipart/form-data with a field "image": a JPG, PNG or WEBP meal photo of at most 5 MB. Answers the photo
+     * model's best guesses with approximate nutrition; nothing is saved and the photo is not stored. The app lets the
+     * patient confirm or correct the food and saves the meal with the meal log endpoint. Open to caregivers like parse:
+     * the managing caregiver photographs a family member's meal, and the meal log endpoint decides the patient.
+     */
+    @PostMapping(value = "/food", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAnyRole('PATIENT', 'CAREGIVER')")
+    public FoodRecognitionResponse food(@RequestPart("image") MultipartFile image) {
+        return foodRecognitionService.recognize(image);
+    }
+
+    /**
+     * Body: {"items": [{"foodCatalogId": 76, "grams": 150}, ...]} (1 to 20 foods, 1 to 2000 g each). The nutrition of
+     * the foods and amounts the patient confirmed or corrected after a photo, and of the whole meal; nothing is saved.
+     */
+    @PostMapping("/food/nutrition")
+    @PreAuthorize("hasRole('PATIENT')")
+    public FoodNutritionResponse foodNutrition(@Valid @RequestBody FoodNutritionRequest request) {
+        return foodRecognitionService.nutrition(request);
+    }
+
+    /** ?q=lahm (2 to 50 characters): catalog foods for the "wrong food?" picker, at most 20. */
+    @GetMapping("/food/search")
+    @PreAuthorize("hasRole('PATIENT')")
+    public List<FoodSearchResult> foodSearch(@RequestParam("q") String query) {
+        return foodRecognitionService.search(query);
     }
 
     @GetMapping("/patients/{patientId}/summary")

@@ -1,0 +1,11 @@
+__pycache__/
+.venv/
+venv/
+uploads/
+.env
+reports/
+tests/
+requirements-dev.txt
+*.pt
+training/
+tools/

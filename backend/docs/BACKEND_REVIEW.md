@@ -12,14 +12,16 @@
 
 Bu doküman her gün güncellenir. Bölüm 0–7 1. günün incelemesidir; sayılar ve bulguların durumu 6. günün sonuna göre güncellendi.
 
+> **Güncel güvenlik durumu `SECURITY.md`'dedir (24 Kasım).** Bu dokümanın güvenlik bölümleri (12, 14, 15) o günün kaydıdır. Örneğin 12.6'daki takım compose, Nginx ve giriş hız sınırı önerileri 23 Kasım'da uygulandı, B-9 doktor onayı 17 Kasım'da kaldırıldı. İkisi çelişirse `SECURITY.md` geçerlidir.
+
 ## 0. Özet
 
 | Ölçü | Değer |
 |---|---|
-| Endpoint | **48**: yapay zekâ 5 (22 Kasım'da, Ayşen'in entegrasyonu: ses, anomaly, data-quality, drift, prediction), denetim kaydı okuma 2 (17 Kasım'da: hastanın erişim geçmişi, admin araması), bakım ilişkileri 6 (17 Kasım'da), health 2, auth 2, kullanıcı/rol 4 (`PATCH /admin/users/{id}/status` 5. günde), hasta özeti 1, sağlık kayıtları 4 × 5 = 20, uyarılar 4 (Nilsu'nun 3'ü + `GET /care-team/alerts` 5. günde), yapay zekâ 2 |
-| Otomatik test | **411**, hepsi geçiyor (`mvn test`; 7'si Testcontainers ile Docker'da PostgreSQL'e karşı çalışan veritabanı testi, Docker yoksa atlanır). 22 Kasım'da 375, sonra 411 (yapay zekâ entegrasyonu 36 test) (veritabanı testleri ve düşük bulguların testleri). 17 Kasım'da 268 (bakım ilişkileri 17 test), sonra 292 (`HealthDataAccessTest` 24 test), sonra 302 (süreli paylaşım 10 test), sonra 317 (denetim kaydı 15 test), sonra 356 (`StrictJsonWebTest` 39 test, bölüm 14). Ayrıca gerçek veritabanında `fn_can_access` için 54 kontrol (`Database/tools/access_rules_test.sql`). 1. günde 139, 2. günde 148, 3. günde 188, 4. günde 205, birleştirmede 210, 5. günde 234 |
+| Endpoint | **60**: Food Vision 2 (25 Kasım, Ayşenur: `POST /ai/food/nutrition`, `GET /ai/food/search`, bölüm 19), oturum 2 (24 Kasım'da, `POST /auth/refresh` ve `/auth/logout`, bölüm 18), hatırlatıcılar 7 (23 Kasım'da, Nilsu: tanımlar ve Alındı/Atlandı/Kaçırıldı cevapları), yemek fotoğrafı 1 (23 Kasım'da, `POST /ai/food`, bölüm 17), yapay zekâ 5 (22 Kasım'da, Ayşen'in entegrasyonu: ses, anomaly, data-quality, drift, prediction), denetim kaydı okuma 2 (17 Kasım'da: hastanın erişim geçmişi, admin araması), bakım ilişkileri 6 (17 Kasım'da), health 2, auth 2, kullanıcı/rol 4 (`PATCH /admin/users/{id}/status` 5. günde), hasta özeti 1, sağlık kayıtları 4 × 5 = 20, uyarılar 4 (Nilsu'nun 3'ü + `GET /care-team/alerts` 5. günde), yapay zekâ 2 |
+| Otomatik test | **530**, hepsi geçiyor (`mvn test`; 15'i Testcontainers ile Docker'da PostgreSQL'e karşı çalışan veritabanı testi, Docker yoksa atlanır). 23 Kasım'da 448 (yemek fotoğrafı 37 test), sonra 452 (`AI_PHOTO` öğün kaydı 4 test), sonra 453 (V10 veritabanı testi), main birleştirmesinde 483 (Nilsu’nun hatırlatıcıları 30 test), 24 Kasım'da 506 (refresh token ve logout 23 test), 25 Kasım'da 530 (Food Vision 3 haftalık plan, Ayşenur; bölüm 19). 22 Kasım'da 375, sonra 411 (yapay zekâ entegrasyonu 36 test) (veritabanı testleri ve düşük bulguların testleri). 17 Kasım'da 268 (bakım ilişkileri 17 test), sonra 292 (`HealthDataAccessTest` 24 test), sonra 302 (süreli paylaşım 10 test), sonra 317 (denetim kaydı 15 test), sonra 356 (`StrictJsonWebTest` 39 test, bölüm 14). Ayrıca gerçek veritabanında `fn_can_access` için 54 kontrol (`Database/tools/access_rules_test.sql`). 1. günde 139, 2. günde 148, 3. günde 188, 4. günde 205, birleştirmede 210, 5. günde 234 |
 | Postman | 18 klasörde **465** istek ve 711 assertion; yerel veritabanında ve gerçek FastAPI ile hepsi geçiyor. 3. haftada eklenen klasörler: "Care relationships" (34 istek), "Permissions" (66), "Time-limited sharing" (20), "Audit log" (31), "OWASP Top 10" (73), "AI analyses and voice" (36). 1. günde 7 klasör, 105 istek |
-| Şema sürümü | Flyway V8 (`V1` = `Database/sql` paketi; V5 3. günde, V6 4. günde, V7 5. günde, V8 3. haftada: durdurulmuş hastanın verisi bakım ekibine kapalı) |
+| Şema sürümü | Flyway V11 (V11 24 Kasım'da: `auth_sessions`, refresh token ve logout; `V1` = `Database/sql` paketi; V5 3. günde, V6 4. günde, V7 5. günde, V8 3. haftada: durdurulmuş hastanın verisi bakım ekibine kapalı; V9 23 Kasım'da: fotoğraf modelinin 24 Türk yemeği `food_catalog`'a; V10 23 Kasım'da: Food-101'in 101 yemeği, research yüklemesi olmayan veritabanları için) |
 | Takım reposu | `backend` dalı GP ile aynı kodu taşıyor (yalnız `README.md` farklı). `backend`, `frontend` ve `ai` dalları henüz `main`'e merge edilmedi |
 
 **Öne çıkan bulgular** (ayrıntı: [bölüm 5](#5-bulgular)):
@@ -202,6 +204,13 @@ Bunlara ek olarak `ProtectedRoutesTest` (2. gün; 3. günde 30, 4. günde 31, bi
 | `GET /patients/{id}/alerts?status=&from=&to=` *(Nilsu)* | giriş yapmış herkes | `fn_can_access(…, 'alerts')` + denetim kaydı | 200, sayfalı | 400, 401, 404 | `AlertWebTest`, `AlertServiceTest` | W3 |
 | `GET /patients/{id}/alerts/{alertId}` *(Nilsu)* | giriş yapmış herkes | aynı | 200 | 400, 401, 404 | `AlertWebTest`, `AlertServiceTest` | W3 |
 | `PATCH /patients/{id}/alerts/{alertId}` *(Nilsu)* | giriş yapmış herkes | aynı; `ACKNOWLEDGED` / `RESOLVED` | 200 | 400, 401, 404, 409 | `AlertWebTest`, `AlertServiceTest` | W3 |
+| `GET /patients/{id}/reminders` *(Nilsu, 23 Kasım)* | giriş yapmış herkes | `fn_can_access(…, 'medications')` + denetim kaydı | 200 | 400, 401, 404 | `ReminderWebTest`, `ReminderServiceTest` | — |
+| `GET /patients/{id}/reminders/{reminderId}` *(Nilsu)* | giriş yapmış herkes | aynı | 200 | 400, 401, 404 | `ReminderWebTest`, `ReminderServiceTest` | — |
+| `POST /patients/{id}/reminders` *(Nilsu)* | `PATIENT` | yalnız kendi id'si; hasta başına ≤ 50 | 201 + `Location` | 400, 401, 403, 404, 409 | `ReminderWebTest`, `ReminderServiceTest` | — |
+| `PUT /patients/{id}/reminders/{reminderId}` *(Nilsu)* | `PATIENT` | yalnız kendi id'si | 200 | 400, 401, 403, 404 | `ReminderWebTest`, `ReminderServiceTest` | — |
+| `DELETE /patients/{id}/reminders/{reminderId}` *(Nilsu)* | `PATIENT` | yalnız kendi id'si; cevaplarıyla birlikte | 204 | 401, 403, 404 | `ReminderWebTest`, `ReminderServiceTest` | — |
+| `POST /patients/{id}/reminders/{reminderId}/events` *(Nilsu)* | `PATIENT` | yalnız kendi id'si; `TAKEN` / `SKIPPED` / `MISSED` | 201 / 200 (aynı an) | 400, 401, 403, 404 | `ReminderWebTest`, `ReminderServiceTest` | — |
+| `GET /patients/{id}/reminder-events` *(Nilsu)* | giriş yapmış herkes | `fn_can_access(…, 'medications')` + denetim kaydı | 200, sayfalı (son 14 gün) | 400, 401, 404 | `ReminderServiceTest` | — |
 | `POST /ai/parse` | `PATIENT` | hiçbir şey kaydedilmez | 200 | 400, 401, 403, 502, 503 | `HealthLogWebTest`, `AiServiceTest`, `AiClientTest` | L, W4 |
 | `POST /patients/{id}/ai-entries` *(4. gün)* | `PATIENT` | yalnız kendi id'si; hepsi ya da hiçbiri | 201 / 200 | 400, 401, 403, 404, 409, 413 | `AiEntryWebTest`, `AiEntryServiceTest` | W4 |
 
@@ -640,7 +649,7 @@ Rol seviyesi `@PreAuthorize` ile korunur. Tablodaki ✓ yalnızca rol kontrolün
 | Kayıtlar: `GET` liste ve tek kayıt (×4 tür) | ✓ (kendisi) | ✓ (ilgili izin) | ✓ (ilgili izin) | ✓ → 404 |
 | Kayıtlar: `POST`, `PUT`, `DELETE` (×4 tür) | ✓ (kendisi) | 403 | 403 | 403 |
 | `GET …/alerts`, `GET …/alerts/{id}`, `PATCH …/alerts/{id}` | ✓ (kendisi) | ✓ (`alerts` izni) | ✓ (`alerts` izni) | ✓ → 404 |
-| `POST /ai/parse`, `POST /patients/{id}/ai-entries` | ✓ (kendisi) | 403 | 403 | 403 |
+| `POST /ai/parse`, `POST /ai/voice`, `POST /ai/food`, `POST /ai/food/nutrition`, `GET /ai/food/search`, `POST /patients/{id}/ai-entries` | ✓ (kendisi) | 403 | 403 | 403 |
 | `GET /care-team/patients`, `GET /care-team/alerts` | 403 | ✓ | ✓ | 403 |
 | `GET /admin/users`, `PATCH /admin/users/{id}/status` | 403 | 403 | 403 | ✓ |
 
@@ -926,3 +935,57 @@ Ayşen'in takım reposundaki `ai-backend-integration` dalı (`670de93`, `a2c61e3
 
 **Ayşen için:** (1) Yerel imajda Whisper modeli yok, container modeli Hugging Face'ten indirmeye çalışıyor ve ses isteği 500 dönüyor (backend bunu 502'ye çeviriyor). Model imaja konmalı ya da ilk açılışta indirilmeli. (2) Tahmin için eğitilmiş XGBoost modeli imajda yok (503). (3) Doktor geçersiz bir multipart gönderirse 403 yerine 400 alır, çünkü dosya alanı rol kontrolünden önce okunur; geçerli bir yüklemede 403 alır (güvenlik açığı değil).
 
+## 17. 3. hafta: yemek fotoğrafı köprüsü (Food Vision)
+
+Ayşenur'un `feature/food-vision` dalı (`9742f8f`, 23 Kasım) YOLO'nun yanına `POST /predict-food` ekledi: Food-101 + TurkishFoods-25 ile eğitilmiş ResNet50, 125 sınıf, test doğruluğu %77 (`reports/foodvision_test_results.json`). 16 Kasım raporundaki F-1 (model yemeğe özel değil) bununla kapandı. Backend'e bu uçla bağlanan `POST /api/v1/ai/food` eklendi (F-3: uygulama fotoğrafı servise değil backend'e gönderir). `food-vision-service` GP'de bu commit'le eşitlendi; ona yalnız `Dockerfile`, `.dockerignore` ve compose'daki `food-vision` servisi eklendi.
+
+| Konu | Karar | Neden |
+|---|---|---|
+| Rol | Yalnız `PATIENT` | Öğünü hasta kaydeder; `/ai/voice` ile aynı kural |
+| Hangi uç | Yalnız `/predict-food` | `/upload-image` her fotoğrafı diske yazıyor (F-2); `/predict-food` bellekte çalışıyor |
+| Fotoğraf kontrolü | Backend'de, servise gitmeden: ilk baytlardan tür (JPG/PNG/WEBP), boş değil, ≤ 5 MB, JPG/PNG başlığında ≤ 50 MP | Ad ve bildirilen tür güvenilmez; F-7 (decompression bomb) servise ulaşmadan durur. WEBP başlığını Java okuyamıyor, onu Pillow'un kendi sınırı korur |
+| Boyut | `RequestSizeLimitFilter`'da `/ai/food` için 6 MB; Nginx 11 MB (değişmedi) | 1 MB sınırı fotoğrafı keserdi |
+| Cevap | En fazla 3 tahmin, güvene göre sıralı; `food_catalog`'dan görünen ad, 100 g'daki kalori/karbonhidrat, porsiyon ve porsiyondaki karbonhidrat; `lowConfidence` (< %50); `requiresConfirmation: true`; `note` | Tahmin yanlış olabilir ve değerler kaba tahmin: hasta onaylamadan hiçbir şey kaydedilmez, doz hesabında kullanılmaz |
+| Türk yemekleri | V9: 24 satır, yalnız ad; besin değeri `null` | Doğrulanmış kaynak yok; uydurma bir sayı göstermektense karbonhidratı hastaya sormak daha güvenli |
+| Servis cevabı | Kontrol ediliyor: en az bir tahmin, güven 0–1, sınıf adı `[a-z0-9_]{1,100}`; uymazsa 502 | Servisin beklenmeyen bir çıktısı uygulamaya geçmesin |
+| Hatalar | Servis kapalı/yavaş → 503; servisin 400/413/422'si → 422 (kısa açıklamasıyla); 500 ve diğerleri → 502 | `/ai/voice` ile aynı mantık |
+| Süreler | Bağlantı 2 sn, cevap 30 sn (`diamate.food-vision`) | ResNet50 CPU'da ~1 sn; ilk istek daha yavaş olabilir |
+| Compose | `food-vision` servisi, yalnız `expose: 8001`; backend onu beklemez | Ağırlık dosyası yoksa servis açılmaz ama yığının geri kalanı çalışır, `/ai/food` 503 |
+
+**Testler (37 yeni, toplam 448/448):** `FoodVisionClientTest` (gerçek cevap biçimi, multipart alan adı, 400/413/500/503, kapalı servis, 12 bozuk cevap), `FoodRecognitionServiceTest` (katalog eşleşmesi, katalogda olmayan sınıf, sıralama ve 3 sınır, düşük güven, içerikten tür, sabit ad, PDF/GIF/metin/WAV, boş, 5 MB, 100 MP başlık, kesik başlık), `AiFoodWebTest` (rol, alan adı, 415, hata biçimleri), `RequestSizeLimitFilterTest` (6 MB, chunked), `FoodCatalogIntegrationTest` (V9 gerçek PostgreSQL'de, entity tabloyla uyumlu), yetki matrisi ve `ProtectedRoutesTest` (49 endpoint).
+
+**Kalanlar:**
+
+- **Ağırlık dosyası:** `best_resnet50_foodvision.pth` Git'te yok (`.gitignore: *.pth`). Ayşenur'dan alınıp `food-vision-service/models/`'e konmalı; yoksa servis açılmaz.
+- **Ayşenur için:** `/upload-image` hâlâ diske yazıyor (F-2). `/predict-food` `async def` içinde senkron model çalıştırıyor, aynı anda gelen istekler sırayla bekliyor (F-4). `requirements.txt` sürümsüz ve `torch`/`torchvision`'ı açıkça listelemiyor (F-6). Servisin testi yok.
+- ~~**Öğün kaydı:**~~ **Kapatıldı (23 Kasım):** öğün `source: AI_PHOTO` ve `aiConfidence` (0–1, 3 ondalık, yalnız `AI_PHOTO` ile) ile kaydedilebiliyor; mevcut `meal_logs.source` / `ai_confidence` kolonları kullanıldı, migration gerekmedi. `AI_PHOTO` yalnız öğüne ait ayrı bir tür (`MealEntrySource`): glukoz/insülin/aktivitede 400. İkisi de oluşturulurken bir kez yazılır, `PUT` değiştirmez. 4 yeni test (toplam 452).
+- **Türk yemeklerinin besin değerleri:** V9'da boş; doğrulanmış bir kaynakla doldurulabilir.
+
+**Tam yığın uçtan uca (23 Kasım, Docker, ayrı proje ve volume, test ağırlıklarıyla):** 17/17 API kontrolü (fotoğraf 200, PDF 400, 7 MB 413, doktor 403, token yok 401, `AI_PHOTO` kaydı 201 ve `PUT`'ta korunuyor, `AI_PHOTO` olmadan güven 400, glukozda `AI_PHOTO` 400). S-A: migrate exit 0, backend `diamate_app` ile bağlı, `flyway_schema_history` okunamıyor. Yalnız Nginx portu açık, HTTP → HTTPS `308`. food-vision `uploads/` boş kaldı. food-vision durunca `/ai/food` 503, diğerleri UP; yeniden açılınca 200. **Bulgu:** `food_catalog`'da yalnız V9'un 24 satırı vardı (research CSV yüklemesi compose'da yok), hiçbir yemek için besin değeri dönmüyordu → V10.
+
+## 18. 4. hafta: oturum yönetimi, API dokümanı, bağımlılık taraması ve production hazırlığı (24 Kasım)
+
+Takım reposunun `main`'i (`b6d9063`, Nilsu'nun hatırlatıcıları ve fotoğraflı öğün ekranı) GP'ye birleştirildi; backend ve Flutter kodu iki repoda aynı. Kalan maddeler kapatıldı:
+
+| Madde | Ne yapıldı | Doğrulama |
+|---|---|---|
+| Refresh token + sunucuda logout (S-C, B-6) | V11 `auth_sessions`; access token 15 dk ve `sid` taşır; `POST /auth/refresh` (rotation, tekrar kullanımda oturum kapanır, `REFRESH_TOKEN_REUSED`), `POST /auth/logout` (204, access token hemen 401). Flutter: `api_client.dart` tek seferde yeniler, 401'de bir kez yenileyip tekrar dener, offline'da oturumu silmez; çıkışta `/auth/logout` | `AuthSessionServiceTest` (8), `AuthServiceTest` (+5), `AuthControllerTest` (+5), `ActiveAccountValidatorTest` (+1), `RefreshTokenIntegrationTest` (4, gerçek PostgreSQL); Flutter `token_refresh_test.dart` (7); Postman "Sessions: refresh and logout (Week 4)" (14 istek) |
+| API dokümanı | springdoc 3.2.1: Swagger UI `/swagger-ui.html`, `/v3/api-docs`, Bearer şeması; `API_DOCS_ENABLED` ile açılır, varsayılan ve production'da kapalı. `docs/DEVELOPER_GUIDE.md` | Tam stack'te bakıldı (bölüm 10 SECURITY.md) |
+| Bağımlılık taraması (S-J) | `.github/dependabot.yml`, `.github/workflows/dependency-audit.yml` (OSV-Scanner, pip-audit) | GitHub'da ilk çalıştırma bekleniyor |
+| Production (HTTPS/TLS) | `docker-compose.prod.yml` (80/443, Let's Encrypt + otomatik yenileme), `deploy/init-letsencrypt.sh`, `deploy/backup-db.sh`, `deploy/DEPLOYMENT.md`. Nginx'te sertifika ve sunucu adı değişkenle; hız sınırı yalnız login/register | `docker compose config`, `nginx -t`; sunucu ve alan adı henüz yok |
+
+Endpoint sayısı 56 → 58, test sayısı 483 → 506.
+
+## 19. Food Vision 3 haftalık plan: çoklu yemek, besin değerleri, onayla/düzenle (25 Kasım, Ayşenur)
+
+`feature/food-vision` dalı. Bölüm 17'deki "Ayşenur için" maddeleri ve planın eksikleri.
+
+| Hafta | Ne eklendi |
+|---|---|
+| 1 | **Çoklu yemek:** servis YOLO ile tabaktaki yemek bölgelerini bulur, her birini ResNet50 ile sınıflandırır (`items`, `multiple_foods`). Üç yemekli test tabağında bütün fotoğraf "pizza %52" derken bölgeler hamburger %99.99, pizza %99.5, spaghetti bolognese %71 buldu. Servisin ilk testleri (pytest, 18 test, sahte model ve sahte YOLO) |
+| 2 | **Besin değerleri:** V12 ile protein ve yağ (125 yemek) ve Türk yemeklerinin kalori, karbonhidrat, porsiyonu (kaba tahmin, `is_verified = false`). Cevapta porsiyon başına dört değer ve `portionOptions` (küçük / orta / büyük) |
+| 3 | **Onayla / düzenle:** `POST /ai/food/nutrition` (seçilen yemek ve miktarlar → değerler ve toplam; bilinmeyen değer 0 sayılmaz), `GET /ai/food/search` ("yanlış yemek mi?"). Flutter: tabakta her yemek için işaret kutusu, isim düzeltme ve porsiyon seçimi; tek yemekte porsiyon seçimi; karbonhidrat tahmini seçilen porsiyonların toplamı, `aiConfidence` onaylanan yemeklerin en düşüğü |
+
+Kapanan bulgular: **F-2** (`/upload-image` diske yazıyordu: kaldırıldı), **F-4** (`/predict-food` `async def` içinde senkron model: artık thread pool'da, YOLO bir kilitle), **F-6** (`requirements.txt` sürümleri sabit), "servisin testi yok". Ek olarak servis 50 MP üstü fotoğrafı açmadan reddeder (Pillow 1×–2× sınır arasında yalnız uyarıyordu) ve Docker `HEALTHCHECK` var.
+
+**Birleştirme notu:** `main` (Melih'in V11'i `auth_sessions` ve `/auth/refresh`, `/auth/logout`) bu dala birleştirildi (25 Kasım). Flyway sırası V11 → V12. İki dal `ProtectedRoutesTest.ENDPOINT_COUNT`'u ayrı ayrı 58 yapmıştı; Git aynı değişikliği çakışmasız aldığı halde birleşmiş kodda 60 endpoint vardı ve test kırılıyordu. Sayı 60 yapıldı.

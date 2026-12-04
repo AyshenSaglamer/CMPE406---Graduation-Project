@@ -24,9 +24,10 @@ spring:
 
   servlet:
     multipart:
-      # Only POST /api/v1/ai/voice takes a file (a recording of at most 10 MB; RequestSizeLimitFilter lets only that
-      # address be larger than 1 MB). Parts are read only when an endpoint asks for them (resolve-lazily), so a
-      # multipart request to any other address is not read into memory or onto disk.
+      # Only POST /api/v1/ai/voice (a recording of at most 10 MB) and POST /api/v1/ai/food (a photo of at most 5 MB)
+      # take a file; RequestSizeLimitFilter lets only these two addresses be larger than 1 MB. Parts are read only
+      # when an endpoint asks for them (resolve-lazily), so a multipart request to any other address is not read
+      # into memory or onto disk.
       max-file-size: 10MB
       max-request-size: 11MB
       resolve-lazily: true
@@ -69,7 +70,9 @@ diamate:
   jwt:
     # No default: without JWT_SECRET the application refuses to start.
     secret: ${JWT_SECRET}
-    expiration: ${JWT_EXPIRATION:1h}
+    expiration: ${JWT_EXPIRATION:15m}
+    # Refresh token (auth_sessions, V11): every POST /auth/refresh starts it again.
+    refresh-expiration: ${JWT_REFRESH_EXPIRATION:30d}
     issuer: diamate-backend
   # The team's FastAPI AI service (ai-service). The app never calls it directly; the backend does.
   ai:
@@ -77,6 +80,24 @@ diamate:
     connect-timeout: 2s
     read-timeout: 10s
     voice-read-timeout: 60s
+  # Ayşenur's food photo service (food-vision-service, ResNet50). Like the AI service, only the backend calls it.
+  food-vision:
+    base-url: ${FOOD_VISION_BASE_URL:http://localhost:8001}
+    connect-timeout: 2s
+    read-timeout: 30s
+
+# OpenAPI / Swagger UI (springdoc). Off by default: the full stack (Nginx) does not publish the API description unless
+# API_DOCS_ENABLED=true. For local development: API_DOCS_ENABLED=true, then http://localhost:8080/swagger-ui.html.
+springdoc:
+  api-docs:
+    enabled: ${API_DOCS_ENABLED:false}
+  swagger-ui:
+    enabled: ${API_DOCS_ENABLED:false}
+    # Keep the token in the browser while the page is open, so "Authorize" is needed once.
+    persist-authorization: true
+    operations-sorter: alpha
+    tags-sorter: alpha
+  default-produces-media-type: application/json
 
 management:
   endpoints:
