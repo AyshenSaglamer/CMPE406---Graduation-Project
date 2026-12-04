@@ -3,16 +3,19 @@ import 'package:flutter/material.dart';
 import '../../data/alert_store.dart';
 import '../../data/care_patients_store.dart';
 import '../../data/patient_detail_store.dart';
+import '../../data/recommendation_store.dart';
 import '../../services/api_exception.dart';
 import '../../theme/app_theme.dart';
 import '../widgets/glucose_trend_chart.dart';
+import '../widgets/notes_card.dart';
 import '../widgets/panel_card.dart';
 import 'patients_page.dart' show RangeBar, GlucoseColors, timeAgo;
 
 /// One patient for their doctor: who they are and what they share, glucose
-/// statistics and chart for a period, alerts (mark seen / resolve) and the
-/// meals, insulin and activity they logged. Every part follows the patient's
-/// permissions; what is not shared says so.
+/// statistics and chart for a period, notes to the patient, alerts (mark seen
+/// / resolve) and the meals, insulin and activity they logged. Every data part
+/// follows the patient's permissions; what is not shared says so. Notes need
+/// no permission: any doctor on the care team writes them.
 class PatientDetailPage extends StatefulWidget {
   const PatientDetailPage({
     super.key,
@@ -20,6 +23,7 @@ class PatientDetailPage extends StatefulWidget {
     required this.name,
     required this.onBack,
     this.store,
+    this.notesStore,
     this.now,
   });
 
@@ -31,6 +35,9 @@ class PatientDetailPage extends StatefulWidget {
 
   /// Defaults to the app's [patientDetailStore]; tests pass their own.
   final PatientDetailStore? store;
+
+  /// Defaults to the app's [recommendationStore].
+  final RecommendationStore? notesStore;
 
   /// Fixed "now" for tests.
   final DateTime? now;
@@ -155,6 +162,8 @@ class _PatientDetailPageState extends State<PatientDetailPage> {
           _toolbar(),
           const SizedBox(height: 20),
           _glucoseSection(p),
+          const SizedBox(height: 20),
+          NotesCard(patientId: p.id, store: widget.notesStore),
           const SizedBox(height: 20),
           LayoutBuilder(builder: (context, constraints) {
             final alertsCard = _AlertsCard(
