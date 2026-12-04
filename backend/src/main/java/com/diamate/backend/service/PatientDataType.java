@@ -14,7 +14,10 @@ public enum PatientDataType {
     ACTIVITY_LOGS("activity"),
     ALERTS("alerts"), // care_relationships.can_receive_alerts
     REPORTS("reports"), // care_relationships.can_view_reports: the AI summary (time in range, patterns, predictions)
-    REMINDERS("medications"); // the medication plan and its Taken / Missed answers, shared like the insulin logs
+    REMINDERS("medications"), // the medication plan and its Taken / Missed answers, shared like the insulin logs
+    // A doctor's notes to the patient. Only its audit name is used: any doctor on the care team may read them
+    // (RecommendationService), so no data permission is checked for this type.
+    RECOMMENDATIONS("recommend");
 
     private final String permission;
 

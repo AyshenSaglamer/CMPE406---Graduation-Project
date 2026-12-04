@@ -71,6 +71,17 @@ public class HealthDataAccess {
     }
 
     /**
+     * Audit row for an allowed read whose access was already decided by fn_can_access inside the query itself (a
+     * list over several patients, such as the care team summary). Package-private for the same reason as
+     * visibleFields: other reads must go through checkCanRead / canRead.
+     */
+    void recordAllowedRead(long viewerId, long patientId, PatientDataType data) {
+        if (viewerId != patientId) {
+            auditService.patientDataViewed(viewerId, patientId, data, true);
+        }
+    }
+
+    /**
      * Records that a log was corrected or deleted (who, whose, which log; not the values). Called by the log services
      * inside their transaction, so the audit row and the change are committed together.
      */
