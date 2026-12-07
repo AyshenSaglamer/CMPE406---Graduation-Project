@@ -1,6 +1,6 @@
 # Food Vision cevap sözleşmesi (v1.2)
 
-`POST /predict-food` ve `POST /prepare-photo` cevaplarının alanları. Backend (`FoodVisionClient` → `FastApiFoodResult`) ve uygulama bu belgeye göre
+**Durum: 1.2 donduruldu (7 Aralık 2026, jüri öncesi).** `POST /predict-food` ve `POST /prepare-photo` cevaplarının alanları. Backend (`FoodVisionClient` → `FastApiFoodResult`) ve uygulama bu belgeye göre
 yazılır. Alan adları **snake_case**.
 
 **Kural:** sözleşme yalnız **genişler**. Yeni alan eklenebilir; var olan bir alanın adı, tipi ya da anlamı
