@@ -107,6 +107,45 @@ class AuditServiceTest {
     }
 
     @Test
+    void clinicianCreatedByAnAdminNamesTheAdminAsActorAndTheNewAccountAsEntity() {
+        service.clinicianCreated(7L, 43L);
+
+        AuditLogRepository.Entry entry = written();
+        assertThat(entry.userId()).isEqualTo(7L);
+        assertThat(entry.patientId()).isNull();
+        assertThat(entry.action()).isEqualTo("CLINICIAN_CREATED");
+        assertThat(entry.entityType()).isEqualTo("USER");
+        assertThat(entry.entityId()).isEqualTo("43");
+        assertThat(entry.success()).isTrue();
+        assertThat(entry.detailsJson()).isNull(); // no name, email or password
+    }
+
+    @Test
+    void theSeededAdminIsItsOwnActorAndEntity() {
+        service.adminSeeded(1L);
+
+        AuditLogRepository.Entry entry = written();
+        assertThat(entry.userId()).isEqualTo(1L);
+        assertThat(entry.action()).isEqualTo("ADMIN_SEEDED");
+        assertThat(entry.entityType()).isEqualTo("USER");
+        assertThat(entry.entityId()).isEqualTo("1");
+        assertThat(entry.detailsJson()).isNull();
+    }
+
+    @Test
+    void foodChangeNamesTheAdminAndTheFoodButNoValues() {
+        service.foodChanged(7L, 300L, AuditService.FoodChange.FOOD_VERIFIED);
+
+        AuditLogRepository.Entry entry = written();
+        assertThat(entry.userId()).isEqualTo(7L);
+        assertThat(entry.patientId()).isNull();
+        assertThat(entry.action()).isEqualTo("FOOD_VERIFIED");
+        assertThat(entry.entityType()).isEqualTo("FOOD");
+        assertThat(entry.entityId()).isEqualTo("300");
+        assertThat(entry.detailsJson()).isNull();
+    }
+
+    @Test
     void healthLogChangeStoresWhichLogButNoValues() {
         service.healthLogChanged(5L, 5L, PatientDataType.GLUCOSE_LOGS, 100L,
                 AuditService.HealthLogChange.HEALTH_LOG_DELETED);

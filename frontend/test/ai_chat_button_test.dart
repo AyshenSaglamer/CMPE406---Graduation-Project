@@ -40,7 +40,7 @@ void main() {
       'meal_entry_screen.dart',
       'activity_entry_screen.dart',
       'reminder_screen.dart',
-      'doctor_dashboard_screen.dart',
+      'web_panel_only_screen.dart',
       'caregiver_dashboard_screen.dart',
       'login_screen.dart',
       'register_screen.dart',

@@ -38,7 +38,10 @@ import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
+import com.diamate.backend.api.dto.response.AdminFoodResponse;
+import com.diamate.backend.api.dto.response.AdminUserResponse;
 import com.diamate.backend.api.dto.response.AiEntriesResponse;
+import com.diamate.backend.api.dto.response.ClinicalNoteResponse;
 import com.diamate.backend.api.dto.response.DependentResponse;
 import com.diamate.backend.api.dto.response.ReminderResponse;
 import com.diamate.backend.entity.Gender;
@@ -55,16 +58,28 @@ import com.diamate.backend.service.AiEntryService;
 import com.diamate.backend.service.AiService;
 import com.diamate.backend.service.FoodRecognitionService;
 import com.diamate.backend.service.AlertService;
+import com.diamate.backend.service.ClinicalEventService;
+import com.diamate.backend.service.ClinicalNoteService;
+import com.diamate.backend.service.ClinicalSummaryService;
+import com.diamate.backend.service.TreatmentPlanService;
+import com.diamate.backend.service.ConditionService;
 import com.diamate.backend.service.DependentService;
 import com.diamate.backend.service.AuditLogService;
 import com.diamate.backend.service.AuthService;
+import com.diamate.backend.service.FoodCatalogService;
+import com.diamate.backend.service.SystemStatusService;
 import com.diamate.backend.service.CareRelationshipService;
 import com.diamate.backend.service.CreateResult;
 import com.diamate.backend.service.GlucoseLogService;
 import com.diamate.backend.service.InsulinLogService;
+import com.diamate.backend.service.LabResultService;
+import com.diamate.backend.service.LabTestTypeService;
 import com.diamate.backend.service.MealLogService;
 import com.diamate.backend.service.PatientService;
+import com.diamate.backend.service.RecommendationService;
 import com.diamate.backend.service.ReminderService;
+import com.diamate.backend.service.ScreeningService;
+import com.diamate.backend.service.VitalSignService;
 import com.diamate.backend.service.UserService;
 
 /**
@@ -90,6 +105,14 @@ class AuthorizationMatrixTest {
     // Log writes: the patient, or the caregiver who manages a dependent (which patient: HealthDataAccess.checkCanWrite).
     private static final Set<Role> WRITERS = EnumSet.of(Role.PATIENT, Role.CAREGIVER);
 
+    // Clinical writes: anyone but the admin (which patient, and who may change which record: HealthDataAccess).
+    private static final Set<Role> CLINICAL_WRITERS = EnumSet.of(Role.PATIENT, Role.CAREGIVER, Role.CLINICIAN);
+
+    // Clinical notes: only the clinician writes them; a patient may also delete one (when the clinician lost clinical
+    // write access, decided in the service).
+    private static final Set<Role> NOTE_DELETERS = EnumSet.of(Role.PATIENT, Role.CLINICIAN);
+    private static final Set<Role> CLINICIAN = EnumSet.of(Role.CLINICIAN);
+
     private static final String LOGS = "/api/v1/patients/{patientId}/";
     private static final Map<String, Set<Role>> RULES = new TreeMap<>();
 
@@ -109,6 +132,42 @@ class AuthorizationMatrixTest {
             RULES.put("PUT " + LOGS + log + "/{logId}", WRITERS);
             RULES.put("DELETE " + LOGS + log + "/{logId}", WRITERS);
         }
+        RULES.put("GET /api/v1/lab-test-types", EVERYONE);
+        RULES.put("GET " + LOGS + "lab-results", EVERYONE);
+        RULES.put("GET " + LOGS + "lab-results/{id}", EVERYONE);
+        RULES.put("POST " + LOGS + "lab-results", CLINICAL_WRITERS);
+        RULES.put("PUT " + LOGS + "lab-results/{id}", CLINICAL_WRITERS);
+        RULES.put("DELETE " + LOGS + "lab-results/{id}", CLINICAL_WRITERS);
+        RULES.put("GET " + LOGS + "vital-signs", EVERYONE);
+        RULES.put("GET " + LOGS + "vital-signs/{id}", EVERYONE);
+        RULES.put("POST " + LOGS + "vital-signs", CLINICAL_WRITERS);
+        RULES.put("PUT " + LOGS + "vital-signs/{id}", CLINICAL_WRITERS);
+        RULES.put("DELETE " + LOGS + "vital-signs/{id}", CLINICAL_WRITERS);
+        RULES.put("GET " + LOGS + "screenings", EVERYONE);
+        RULES.put("GET " + LOGS + "screenings/{id}", EVERYONE);
+        RULES.put("POST " + LOGS + "screenings", CLINICAL_WRITERS);
+        RULES.put("PUT " + LOGS + "screenings/{id}", CLINICAL_WRITERS);
+        RULES.put("DELETE " + LOGS + "screenings/{id}", CLINICAL_WRITERS);
+        RULES.put("GET " + LOGS + "clinical-events", EVERYONE);
+        RULES.put("GET " + LOGS + "clinical-events/{id}", EVERYONE);
+        RULES.put("POST " + LOGS + "clinical-events", CLINICAL_WRITERS);
+        RULES.put("PUT " + LOGS + "clinical-events/{id}", CLINICAL_WRITERS);
+        RULES.put("DELETE " + LOGS + "clinical-events/{id}", CLINICAL_WRITERS);
+        RULES.put("GET " + LOGS + "conditions", EVERYONE);
+        RULES.put("GET " + LOGS + "conditions/{id}", EVERYONE);
+        RULES.put("POST " + LOGS + "conditions", CLINICAL_WRITERS);
+        RULES.put("PUT " + LOGS + "conditions/{id}", CLINICAL_WRITERS);
+        RULES.put("DELETE " + LOGS + "conditions/{id}", CLINICAL_WRITERS);
+        RULES.put("GET " + LOGS + "clinical-notes", EVERYONE);
+        RULES.put("GET " + LOGS + "clinical-notes/{id}", EVERYONE);
+        RULES.put("POST " + LOGS + "clinical-notes", CLINICIAN);
+        RULES.put("PUT " + LOGS + "clinical-notes/{id}", CLINICIAN);
+        RULES.put("DELETE " + LOGS + "clinical-notes/{id}", NOTE_DELETERS);
+        RULES.put("GET " + LOGS + "glucose-metrics", EVERYONE);
+        RULES.put("GET " + LOGS + "latest-labs", EVERYONE);
+        RULES.put("GET " + LOGS + "clinical-summary", EVERYONE);
+        RULES.put("GET " + LOGS + "treatment-plan", EVERYONE);
+        RULES.put("PUT " + LOGS + "treatment-plan", CLINICIAN);
         RULES.put("GET " + LOGS + "alerts", EVERYONE);
         RULES.put("GET " + LOGS + "alerts/{alertId}", EVERYONE);
         RULES.put("PATCH " + LOGS + "alerts/{alertId}", EVERYONE);
@@ -122,6 +181,11 @@ class AuthorizationMatrixTest {
         RULES.put("POST " + LOGS + "reminders/{reminderId}/events", WRITERS);
         RULES.put("GET " + LOGS + "reminder-events", EVERYONE);
         RULES.put("POST " + LOGS + "ai-entries", WRITERS);
+        // A doctor's notes: read by the patient or a member with "recommend", written by a CLINICIAN with it,
+        // marked as read by the patient (which patient / note: RecommendationService, 404 otherwise).
+        RULES.put("GET " + LOGS + "recommendations", EVERYONE);
+        RULES.put("POST " + LOGS + "recommendations", EnumSet.of(Role.CLINICIAN));
+        RULES.put("POST " + LOGS + "recommendations/{recommendationId}/read", PATIENT);
         // The assistant and the meal photo only read text / speech / a photo (nothing saved), so the managing
         // caregiver may use them too.
         RULES.put("POST /api/v1/ai/parse", WRITERS);
@@ -133,9 +197,16 @@ class AuthorizationMatrixTest {
         for (String analysis : new String[] { "summary", "anomaly", "data-quality", "drift", "prediction" }) {
             RULES.put("GET /api/v1/ai/patients/{patientId}/" + analysis, EVERYONE);
         }
+        RULES.put("POST /api/v1/admin/clinicians", ADMIN);
+        RULES.put("GET /api/v1/admin/system", ADMIN);
+        RULES.put("GET /api/v1/admin/foods", ADMIN);
+        RULES.put("POST /api/v1/admin/foods", ADMIN);
+        RULES.put("PUT /api/v1/admin/foods/{foodId}", ADMIN);
+        RULES.put("PATCH /api/v1/admin/foods/{foodId}/verification", ADMIN);
         RULES.put("GET /api/v1/admin/users", ADMIN);
         RULES.put("PATCH /api/v1/admin/users/{userId}/status", ADMIN);
         RULES.put("GET /api/v1/care-team/patients", CARE_TEAM);
+        RULES.put("GET /api/v1/care-team/patients/summary", CARE_TEAM);
         RULES.put("GET /api/v1/care-team/alerts", CARE_TEAM);
         RULES.put("POST /api/v1/care-team/dependents", CAREGIVER);
         RULES.put("PUT /api/v1/care-team/dependents/{patientId}", CAREGIVER);
@@ -163,7 +234,19 @@ class AuthorizationMatrixTest {
             Map.entry("insulin-logs", "{\"doseUnits\":4,\"administeredAt\":\"2026-10-05T08:30:00Z\"}"),
             Map.entry("meal-logs", "{\"mealType\":\"LUNCH\",\"eatenAt\":\"2026-10-05T08:30:00Z\",\"carbsG\":40}"),
             Map.entry("activity-logs", "{\"activityType\":\"walking\",\"startedAt\":\"2026-10-05T08:30:00Z\"}"),
+            Map.entry("lab-results",
+                    "{\"testType\":\"LDL\",\"value\":120,\"takenAt\":\"2026-10-05T08:30:00Z\"}"),
+            Map.entry("vital-signs", "{\"measuredAt\":\"2026-10-05T08:30:00Z\",\"heartRateBpm\":70}"),
+            Map.entry("screenings",
+                    "{\"screeningType\":\"FOOT_EXAM\",\"performedOn\":\"2026-10-05\",\"result\":\"NORMAL\"}"),
+            Map.entry("clinical-events",
+                    "{\"eventType\":\"ER_VISIT\",\"occurredAt\":\"2026-10-05T08:30:00Z\",\"requiredAssistance\":false}"),
+            Map.entry("conditions", "{\"kind\":\"ALLERGY\",\"name\":\"Penicillin\"}"),
+            Map.entry("clinical-notes",
+                    "{\"visitDate\":\"2026-10-05\",\"noteType\":\"IN_PERSON\",\"note\":\"Review\"}"),
+            Map.entry("treatment-plan", "{\"targetGlucoseMin\":80,\"targetGlucoseMax\":130}"),
             Map.entry("alerts", "{\"status\":\"ACKNOWLEDGED\"}"),
+            Map.entry("recommendations", "{\"message\":\"Keep a 15 g snack at hand.\"}"),
             Map.entry("reminders", "{\"medicationName\":\"Metformin\",\"scheduledTime\":\"08:00\",\"daysOfWeek\":[\"MONDAY\"]}"),
             Map.entry("POST " + LOGS + "reminders/{reminderId}/events",
                     "{\"scheduledFor\":\"2026-10-05T05:00:00Z\",\"status\":\"TAKEN\"}"),
@@ -171,6 +254,11 @@ class AuthorizationMatrixTest {
             Map.entry("POST /api/v1/ai/parse", "{\"text\":\"my glucose is 120\"}"),
             Map.entry("POST /api/v1/ai/food/nutrition", "{\"items\":[{\"foodCatalogId\":76,\"grams\":150}]}"),
             Map.entry("PATCH /api/v1/admin/users/{userId}/status", "{\"active\":false}"),
+            Map.entry("POST /api/v1/admin/foods", "{\"name\":\"menemen\",\"displayName\":\"Menemen\"}"),
+            Map.entry("PUT /api/v1/admin/foods/{foodId}", "{\"displayName\":\"Menemen\"}"),
+            Map.entry("PATCH /api/v1/admin/foods/{foodId}/verification", "{\"verified\":true}"),
+            Map.entry("POST /api/v1/admin/clinicians",
+                    "{\"firstName\":\"Ayşe\",\"lastName\":\"Demir\",\"email\":\"dr@example.com\",\"password\":\"TempPass42\"}"),
             Map.entry("POST /api/v1/care-relationships", "{\"memberEmail\":\"dr@example.com\"}"),
             Map.entry("POST /api/v1/care-relationships/{id}/accept", "{}"),
             Map.entry("POST /api/v1/care-relationships/{id}/decline", "{}"),
@@ -195,6 +283,8 @@ class AuthorizationMatrixTest {
     private JwtProperties jwtProperties;
 
     @MockitoBean private AuthService authService;
+    @MockitoBean private FoodCatalogService foodCatalogService;
+    @MockitoBean private SystemStatusService systemStatusService;
     @MockitoBean private UserService userService;
     @MockitoBean private PatientService patientService;
     @MockitoBean private GlucoseLogService glucoseLogService;
@@ -208,6 +298,16 @@ class AuthorizationMatrixTest {
     @MockitoBean private CareRelationshipService careRelationshipService;
     @MockitoBean private AuditLogService auditLogService;
     @MockitoBean private ReminderService reminderService;
+    @MockitoBean private LabResultService labResultService;
+    @MockitoBean private LabTestTypeService labTestTypeService;
+    @MockitoBean private VitalSignService vitalSignService;
+    @MockitoBean private ScreeningService screeningService;
+    @MockitoBean private ClinicalEventService clinicalEventService;
+    @MockitoBean private ConditionService conditionService;
+    @MockitoBean private ClinicalNoteService clinicalNoteService;
+    @MockitoBean private ClinicalSummaryService clinicalSummaryService;
+    @MockitoBean private TreatmentPlanService treatmentPlanService;
+    @MockitoBean private RecommendationService recommendationService;
     @MockitoBean private DependentService dependentService;
     @MockitoBean private UserRepository userRepository;
 
@@ -221,12 +321,23 @@ class AuthorizationMatrixTest {
         when(insulinLogService.create(anyLong(), anyLong(), any())).thenReturn(CreateResult.existing(null));
         when(mealLogService.create(anyLong(), anyLong(), any())).thenReturn(CreateResult.existing(null));
         when(activityLogService.create(anyLong(), anyLong(), any())).thenReturn(CreateResult.existing(null));
+        when(labResultService.create(anyLong(), any(), anyLong(), any())).thenReturn(CreateResult.existing(null));
+        when(vitalSignService.create(anyLong(), any(), anyLong(), any())).thenReturn(CreateResult.existing(null));
+        when(screeningService.create(anyLong(), any(), anyLong(), any())).thenReturn(CreateResult.existing(null));
+        when(clinicalEventService.create(anyLong(), any(), anyLong(), any())).thenReturn(CreateResult.existing(null));
+        when(conditionService.create(anyLong(), any(), anyLong(), any())).thenReturn(CreateResult.existing(null));
+        when(clinicalNoteService.create(anyLong(), anyLong(), any())).thenReturn(new ClinicalNoteResponse(1, 5, null,
+                "IN_PERSON", "n", null, 2L, null, null));
         when(aiEntryService.save(anyLong(), anyLong(), any())).thenReturn(new AiEntriesResponse(0, List.of()));
         when(reminderService.create(anyLong(), anyLong(), any())).thenReturn(new ReminderResponse(1, 5, null, null,
                 null, null, null, List.of(), "UTC", true, 0, null, null, null));
         when(dependentService.create(anyLong(), any())).thenReturn(new DependentResponse(10, "Can", "Kaya", null, null,
                 null, 1));
         when(reminderService.reportEvent(anyLong(), anyLong(), anyLong(), any())).thenReturn(CreateResult.existing(null));
+        when(authService.createClinician(anyLong(), any())).thenReturn(new AdminUserResponse(43L, "Dr", "Test",
+                "dr@example.com", Role.CLINICIAN, true, false, null, null));
+        when(foodCatalogService.create(anyLong(), any())).thenReturn(new AdminFoodResponse(300L, "menemen", "Menemen",
+                null, null, null, null, null, "admin", false, null, null));
     }
 
     @Test

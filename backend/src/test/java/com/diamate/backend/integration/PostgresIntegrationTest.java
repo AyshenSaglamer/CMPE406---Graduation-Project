@@ -8,16 +8,22 @@ import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.MountableFile;
 
+import com.diamate.backend.api.dto.request.CareInvitationRequest;
+import com.diamate.backend.api.dto.request.CreateClinicianRequest;
 import com.diamate.backend.api.dto.request.RegisterRequest;
 import com.diamate.backend.entity.Gender;
 import com.diamate.backend.entity.Role;
+import com.diamate.backend.entity.User;
+import com.diamate.backend.repository.UserRepository;
 import com.diamate.backend.service.AuthService;
+import com.diamate.backend.service.CareRelationshipService;
 
 /**
  * Base of the tests that run against a real PostgreSQL 17 in Docker: the SQL, the database functions (fn_can_access),
@@ -49,6 +55,15 @@ public abstract class PostgresIntegrationTest {
 
     @Autowired
     protected AuthService authService;
+
+    @Autowired
+    protected CareRelationshipService care;
+
+    @Autowired
+    protected UserRepository userRepository;
+
+    @Autowired
+    protected PasswordEncoder passwordEncoder;
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -84,10 +99,48 @@ public abstract class PostgresIntegrationTest {
         throw new IllegalStateException("Database/sql not found from " + Path.of("").toAbsolutePath());
     }
 
-    /** Registers a new account with a unique email and returns its id. */
+    /**
+     * Registers a new account with a unique email and returns its id. A CLINICIAN cannot sign up: it is opened by an
+     * admin (POST /admin/clinicians), as in the real app.
+     */
     protected long register(String firstName, Role role) {
+        if (role == Role.CLINICIAN) {
+            return createClinician(firstName, email(firstName));
+        }
         return authService.register(new RegisterRequest(firstName, "Test", LocalDate.of(1990, 1, 1), Gender.OTHER,
                 role, email(firstName), PASSWORD)).id();
+    }
+
+    /** Registers an account with the given email (a fixed birth date, unlike register) and returns its id. */
+    protected long registerWithEmail(String firstName, Role role, String memberEmail) {
+        if (role == Role.CLINICIAN) {
+            return createClinician(firstName, memberEmail);
+        }
+        return authService.register(new RegisterRequest(firstName, "Test", LocalDate.of(1985, 5, 5), Gender.OTHER,
+                role, memberEmail, PASSWORD)).id();
+    }
+
+    /** A doctor's account opened by an admin, with PASSWORD as the temporary password. Returns its id. */
+    protected long createClinician(String firstName, String clinicianEmail) {
+        return authService.createClinician(admin(),
+                new CreateClinicianRequest(firstName, "Test", clinicianEmail, PASSWORD)).id();
+    }
+
+    /** An ADMIN account (there is no API to make one), written straight to the database. Returns its id. */
+    protected long admin() {
+        User admin = new User("IT", "Admin", null, null, Role.ADMIN, email("admin"), passwordEncoder.encode(PASSWORD));
+        return userRepository.saveAndFlush(admin).getId();
+    }
+
+    /** Patient invites the member with these permissions and the member accepts. Returns the relationship id. */
+    protected long share(long patient, long member, String memberEmail, CareInvitationRequest permissions) {
+        CareInvitationRequest request = new CareInvitationRequest(memberEmail, permissions.canViewGlucose(),
+                permissions.canViewMeals(), permissions.canViewMedications(), permissions.canViewActivity(),
+                permissions.canViewReports(), permissions.canReceiveAlerts(), permissions.canAddRecommendations(),
+                null);
+        long id = care.invite(patient, request).id();
+        care.accept(member, id);
+        return id;
     }
 
     /** A unique email; the same name gives a different email on every call. */

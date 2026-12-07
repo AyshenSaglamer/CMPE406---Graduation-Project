@@ -20,6 +20,7 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import com.diamate.backend.api.dto.request.DependentRequest;
 import com.diamate.backend.api.dto.response.CareTeamAlertResponse;
 import com.diamate.backend.api.dto.response.CareTeamPatientResponse;
+import com.diamate.backend.api.dto.response.CareTeamPatientSummaryResponse;
 import com.diamate.backend.api.dto.response.DependentResponse;
 import com.diamate.backend.api.dto.response.PageResponse;
 import com.diamate.backend.entity.AlertStatus;
@@ -50,6 +51,18 @@ public class CareTeamController {
     @PreAuthorize("hasAnyRole('CLINICIAN', 'CAREGIVER')")
     public List<CareTeamPatientResponse> patients(@AuthenticationPrincipal Jwt jwt) {
         return patientService.getCareTeamPatients(CurrentUser.id(jwt));
+    }
+
+    /**
+     * The same patients with the numbers of the doctor panel's list, in one request: latest glucose, time in / below /
+     * above range over the last {days} days (1-90, default 14) and open alerts, each only with its permission (null
+     * otherwise). Patients who need attention first.
+     */
+    @GetMapping("/patients/summary")
+    @PreAuthorize("hasAnyRole('CLINICIAN', 'CAREGIVER')")
+    public List<CareTeamPatientSummaryResponse> patientSummaries(@AuthenticationPrincipal Jwt jwt,
+            @RequestParam(defaultValue = "" + PatientService.SUMMARY_DEFAULT_DAYS) int days) {
+        return patientService.getCareTeamSummaries(CurrentUser.id(jwt), days);
     }
 
     /**

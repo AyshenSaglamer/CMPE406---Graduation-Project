@@ -74,6 +74,11 @@ diamate:
     # Refresh token (auth_sessions, V11): every POST /auth/refresh starts it again.
     refresh-expiration: ${JWT_REFRESH_EXPIRATION:30d}
     issuer: diamate-backend
+  # The first ADMIN of an empty installation (FirstAdminSeeder). Created at startup only when there is no ADMIN yet;
+  # never written to the code or the repository. Both empty: no seed (a warning is logged while there is no admin).
+  admin:
+    email: ${DIAMATE_ADMIN_EMAIL:}
+    password: ${DIAMATE_ADMIN_PASSWORD:}
   # The team's FastAPI AI service (ai-service). The app never calls it directly; the backend does.
   ai:
     base-url: ${AI_SERVICE_BASE_URL:http://localhost:8000}

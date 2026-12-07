@@ -44,12 +44,19 @@ final class LogRules {
     record Window(Instant from, Instant to, Pageable pageable) {
     }
 
+    /** Clinical lists (labs, vitals, ...) without from/to: the last 365 days. */
+    static final Duration CLINICAL_RANGE = Duration.ofDays(365);
+
     static Window window(Instant from, Instant to, int page, int size, Clock clock) {
+        return window(from, to, page, size, clock, DEFAULT_RANGE);
+    }
+
+    static Window window(Instant from, Instant to, int page, int size, Clock clock, Duration defaultRange) {
         Pageable pageable = page(page, size);
         requireListTime(from, "from");
         requireListTime(to, "to");
         Instant end = to != null ? to : clock.instant().plus(FUTURE_TOLERANCE);
-        Instant start = from != null ? from : end.minus(DEFAULT_RANGE);
+        Instant start = from != null ? from : end.minus(defaultRange);
         if (!start.isBefore(end)) {
             throw new InvalidFieldException("from", "from must be before to");
         }
