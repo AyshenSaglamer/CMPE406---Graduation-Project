@@ -15,14 +15,16 @@ Yalnız backend çağırır: uygulama → `POST /api/v1/ai/food` (backend, besin
 
 | Uç | Ne yapar |
 |---|---|
-| `GET /api/health` | Model yüklüyse 200 (`classes: 125`, `multi_food: true/false`), değilse 503 |
+| `GET /api/health` | Model yüklüyse 200 (`classes: 125`, `multi_food`, `model_version`, `contract_version`), değilse 503 |
 | `POST /predict-food` | multipart alan `file`: JPG/PNG/WEBP, ≤ 5 MB, ≤ 50 MP |
 
-`/predict-food` cevabı:
+`/predict-food` cevabı (alanların tamamı ve kuralları: [CONTRACT.md](CONTRACT.md), sürüm 1.1):
 
 ```json
 {
-  "success": true, "model": "ResNet50",
+  "success": true, "contract_version": "1.1", "model": "ResNet50", "model_version": "resnet50-3bc8900d",
+  "is_food": true, "food_score": 0.5207,
+  "quality": {"ok": true, "issues": [], "brightness": 0.612, "blur_score": 702.4},
   "predicted_food": "pizza", "confidence": 0.5207,
   "top_predictions": [{"food": "pizza", "confidence": 0.5207}, ...],
   "items": [
@@ -41,6 +43,14 @@ Yalnız backend çağırır: uygulama → `POST /api/v1/ai/food` (backend, besin
   Bölge seçimi: yalnız yemek sınıfları (bardak ve masa hariç), güven ≥ 0.35, alan ≥ %3, örtüşen (IoU > 0.5) bölgelerden
   en güvenlisi.
 - `multiple_foods`: iki ya da daha fazla bölge bulunduysa `true`. Uygulama o zaman yemekleri tek tek gösterir.
+
+- `is_food`, `food_score`: fotoğrafta yemek var mı. Şimdilik kural: YOLO yemek bölgesi buldu ya da en iyi tahmin
+  ≥ 0.30.
+- `quality`: parlaklık (< 0.15 `too_dark`, > 0.92 `too_bright`) ve bulanıklık (Laplacian varyansı < 40 `blurry`).
+- `model_version`: ağırlık dosyasının SHA-256'sından (`resnet50-` + ilk 8 karakter).
+
+Kötü ya da yemek olmayan fotoğraf **hata değildir**: 200 döner, `is_food: false` ya da `quality.ok: false` ile
+işaretlenir; uygulama yeniden çekim ister. 4xx yalnız bozuk istekler içindir.
 
 Örnek (üç yemekli test tabağı): bütün fotoğraf "pizza %52" derken bölgeler hamburger %99.99, pizza %99.5 ve
 spaghetti bolognese %71 buldu.

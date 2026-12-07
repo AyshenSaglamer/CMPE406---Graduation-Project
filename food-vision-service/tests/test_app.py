@@ -206,3 +206,98 @@ def test_select_regions_keeps_at_most_five():
 def test_crop_adds_padding_inside_the_photo():
     image = Image.new("RGB", (200, 100))
     assert food_app.crop(image, [0, 0, 100, 50]).size == (108, 54)
+
+
+# ---- Contract 1.1: is_food, food_score, quality, model_version (CONTRACT.md) ------------------------------------
+
+
+def plate_bytes(brightness=1.0, blur=0, size=(400, 300)) -> bytes:
+    """A photo with sharp edges (coloured dots on a light plate), optionally darker/brighter or blurred."""
+    import random
+
+    from PIL import ImageDraw, ImageEnhance, ImageFilter
+
+    rng = random.Random(7)
+    img = Image.new("RGB", size, (225, 220, 210))
+    draw = ImageDraw.Draw(img)
+    for _ in range(150):
+        x, y, r = rng.randrange(size[0]), rng.randrange(size[1]), rng.randint(3, 18)
+        draw.ellipse((x, y, x + r, y + r), fill=(rng.randint(60, 220), rng.randint(40, 180), rng.randint(20, 120)))
+    if blur:
+        img = img.filter(ImageFilter.GaussianBlur(blur))
+    if brightness != 1.0:
+        img = ImageEnhance.Brightness(img).enhance(brightness)
+    buffer = BytesIO()
+    img.save(buffer, format="JPEG", quality=92)
+    return buffer.getvalue()
+
+
+def test_contract_fields(client, monkeypatch):
+    monkeypatch.setattr(food_app, "model_version", "resnet50-3bc8900d")
+    body = post(client, plate_bytes()).json()
+
+    assert body["contract_version"] == "1.1"
+    assert body["model_version"] == "resnet50-3bc8900d"
+    assert body["is_food"] is True
+    assert body["food_score"] == body["top_predictions"][0]["confidence"]
+    assert body["quality"] == {
+        "ok": True, "issues": [], "brightness": body["quality"]["brightness"], "blur_score": body["quality"]["blur_score"],
+    }
+    assert 0 <= body["quality"]["brightness"] <= 1 and body["quality"]["blur_score"] > 0
+
+
+@pytest.mark.parametrize(
+    "photo,issue",
+    [
+        (lambda: plate_bytes(brightness=0.1), "too_dark"),
+        (lambda: plate_bytes(brightness=1.8), "too_bright"),
+        (lambda: plate_bytes(blur=6), "blurry"),
+        (lambda: image_bytes(size=(200, 200)), "blurry"),  # one flat colour: nothing to recognise
+    ],
+    ids=["dark", "bright", "blurred", "flat"],
+)
+def test_poor_photos_are_flagged_but_still_answered(client, photo, issue):
+    response = post(client, photo())
+
+    assert response.status_code == 200  # not an error: the app asks for a retake
+    quality = response.json()["quality"]
+    assert quality["ok"] is False
+    assert issue in quality["issues"]
+    assert set(quality["issues"]) <= {"too_dark", "too_bright", "blurry"}
+
+
+class UnsureModel(nn.Module):
+    """Equal scores for every class: the classifier recognises nothing (like a photo of a piano)."""
+
+    def forward(self, x):
+        return torch.zeros(x.shape[0], len(CLASSES))
+
+
+def test_unsure_photo_without_food_regions_is_not_food(client, monkeypatch):
+    monkeypatch.setattr(food_app, "food_model", UnsureModel())
+    body = post(client, plate_bytes()).json()
+
+    assert body["is_food"] is False
+    assert body["food_score"] == pytest.approx(1 / len(CLASSES), abs=1e-3)
+    assert body["top_predictions"]  # the guesses are still there for the app
+
+
+def test_food_region_makes_photo_food_even_when_classifier_is_unsure(client, monkeypatch):
+    monkeypatch.setattr(food_app, "food_model", UnsureModel())
+    monkeypatch.setattr(food_app, "detect_regions", lambda image: [{"label": "bowl", "confidence": 0.9,
+                                                                    "box": [0, 0, image.width / 2, image.height]}])
+    assert post(client, plate_bytes()).json()["is_food"] is True
+
+
+def test_weights_version_names_the_file_by_content(tmp_path):
+    a, b = tmp_path / "a.pth", tmp_path / "b.pth"
+    a.write_bytes(b"weights v1")
+    b.write_bytes(b"weights v2")
+    assert food_app.weights_version(a).startswith("resnet50-") and len(food_app.weights_version(a)) == 17
+    assert food_app.weights_version(a) != food_app.weights_version(b)
+
+
+def test_health_reports_versions(client, monkeypatch):
+    monkeypatch.setattr(food_app, "model_version", "resnet50-3bc8900d")
+    body = client.get("/api/health").json()
+    assert body["model_version"] == "resnet50-3bc8900d" and body["contract_version"] == "1.1"
