@@ -1,0 +1,92 @@
+# Food Vision cevap sözleşmesi (v1.1)
+
+`POST /predict-food` cevabının alanları. Backend (`FoodVisionClient` → `FastApiFoodResult`) ve uygulama bu belgeye göre
+yazılır. Alan adları **snake_case**.
+
+**Kural:** sözleşme yalnız **genişler**. Yeni alan eklenebilir; var olan bir alanın adı, tipi ya da anlamı
+`contract_version` ana sürümü (2.0) değişmeden değişmez. Backend bilinmeyen alanları yok sayar
+(`@JsonIgnoreProperties(ignoreUnknown = true)`), bu yüzden 1.1'deki eklemeler 1.0 kullanan kodu bozmaz.
+
+## Örnek
+
+```json
+{
+  "success": true,
+  "contract_version": "1.1",
+  "model": "ResNet50",
+  "model_version": "resnet50-3bc8900d",
+  "is_food": true,
+  "food_score": 0.5207,
+  "quality": {"ok": true, "issues": [], "brightness": 0.612, "blur_score": 702.4},
+  "predicted_food": "pizza",
+  "confidence": 0.5207,
+  "top_predictions": [
+    {"food": "pizza", "confidence": 0.5207},
+    {"food": "lasagna", "confidence": 0.1033},
+    {"food": "bruschetta", "confidence": 0.0412}
+  ],
+  "items": [
+    {"box": [0.3593, 0.1637, 0.6451, 0.7603], "detector_label": "pizza", "detector_confidence": 0.91,
+     "top_predictions": [{"food": "pizza", "confidence": 0.9954}]}
+  ],
+  "multiple_foods": false,
+  "requires_user_confirmation": true
+}
+```
+
+## Alanlar
+
+| Alan | Tip | Sürüm | Anlamı |
+|---|---|---|---|
+| `success` | bool | 1.0 | 200 cevaplarında her zaman `true` |
+| `contract_version` | string | 1.1 | Bu belgenin sürümü (`"1.1"`) |
+| `model` | string | 1.0 | Mimari adı (`"ResNet50"`) |
+| `model_version` | string | 1.1 | `resnet50-` + ağırlık dosyasının SHA-256'sının ilk 8 karakteri. Aynı dosya → aynı sürüm. Geri bildirim kayıtlarında (`ai_feedback`) hangi modelin tahmin ettiğini gösterir |
+| `is_food` | bool | 1.1 | Fotoğrafta yemek var mı. `false` ise tahminler anlamsızdır; uygulama yeniden çekim ister |
+| `food_score` | float 0..1 | 1.1 | `is_food` kararının dayandığı skor |
+| `quality.ok` | bool | 1.1 | `issues` boşsa `true` |
+| `quality.issues` | string[] | 1.1 | `"too_dark"`, `"too_bright"`, `"blurry"` (karanlık fotoğrafa ayrıca `"blurry"` denmez) |
+| `quality.brightness` | float 0..1 | 1.1 | Ortalama parlaklık. Eşikler: < 0.15 karanlık, > 0.92 aşırı parlak |
+| `quality.blur_score` | float ≥ 0 | 1.1 | Laplacian varyansı (en fazla 512 px gri kopya üzerinde). < 40 bulanık. Net telefon fotoğrafları ~500–900 |
+| `predicted_food` | string | 1.0 | En iyi tahmin (`food_classes.json` adı, ör. `"cig_kofte"`) |
+| `confidence` | float 0..1 | 1.0 | En iyi tahminin güveni. Backend < 0.50 ise `lowConfidence` döner |
+| `top_predictions` | {food, confidence}[] | 1.0 | Bütün fotoğraf için en iyi 3 tahmin |
+| `items` | object[] | 1.0 | Tabaktaki yemek bölgeleri (en fazla 5). `box` = [x1, y1, x2, y2], 0..1 |
+| `multiple_foods` | bool | 1.0 | 2 ya da daha fazla bölge varsa `true` |
+| `requires_user_confirmation` | bool | 1.0 | Her zaman `true`: hasta onaylamadan öğün kaydedilmez |
+
+## Kötü fotoğraf hata değildir
+
+Yemek olmayan (`is_food: false`) ya da kalitesi düşük (`quality.ok: false`) fotoğraflar **200** döner ve bütün alanlar
+doludur. Böylece uygulama hata ekranı yerine "tekrar çek" uyarısı gösterebilir; hasta isterse yine de tahminlerden
+birini seçebilir.
+
+| Durum | Uygulamada önerilen mesaj |
+|---|---|
+| `is_food: false` | "Bu fotoğrafta yemek bulamadık. Tabağını yakından tekrar çeker misin?" |
+| `too_dark` | "Fotoğraf çok karanlık, daha aydınlık bir yerde dene." |
+| `too_bright` | "Fotoğraf çok parlak, flaşı kapatmayı dene." |
+| `blurry` | "Fotoğraf bulanık, telefonu sabit tutup tekrar çek." |
+
+## Hatalar (yalnız bozuk istekler)
+
+| Kod | Ne zaman |
+|---|---|
+| 400 | Tür JPG/PNG/WEBP değil, dosya boş ya da bozuk, çözünürlük > 50 MP |
+| 413 | Dosya > 5 MB |
+| 500 | Sınıflandırma beklenmedik şekilde başarısız oldu |
+| 503 | Model yüklenmedi |
+
+Hata gövdesi FastAPI biçimindedir: `{"detail": "..."}`.
+
+## Sürüm geçmişi
+
+| Sürüm | Değişiklik |
+|---|---|
+| 1.1 | `contract_version`, `model_version`, `is_food`, `food_score`, `quality` eklendi. `/api/health` sürümleri de döner |
+| 1.0 | `predicted_food`, `confidence`, `top_predictions`, `items`, `multiple_foods` |
+
+## Planlanan
+
+- **Gün 2:** `is_food` için ayrı bir yemek / yemek değil modeli (Food-5K + Türk yemekleri, MobileNetV3). Alanlar
+  değişmez; model dosyası yoksa bugünkü kural kullanılır (YOLO yemek bölgesi buldu ya da `confidence` ≥ 0.30).
