@@ -124,6 +124,12 @@ curl -F "file=@yemek.jpg;type=image/jpeg" localhost:8001/predict-food
 Docker Compose'da servis `food-vision` adıyla, yalnız iç ağda (`expose: 8001`) çalışır:
 `docker compose up -d --build`, sonra `docker compose ps` ile `food-vision`'ın **healthy** olduğu görülür.
 
+## Jüri demosu ve test sonuçları
+
+- Demo akışı, demo fotoğrafları, hazır cevaplar ve prova listesi: [DEMO.md](DEMO.md)
+- 7 Aralık test sonuçları (47 birim testi, 85 / 85 uçtan uca, fotoğraf fotoğraf tahminler):
+  [reports/e2e_2026-12-07.md](reports/e2e_2026-12-07.md)
+
 ## Uçtan uca kontrol (gerçek servis, gerçek fotoğraflar)
 
 ```bash
