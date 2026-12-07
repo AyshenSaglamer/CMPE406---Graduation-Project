@@ -29,6 +29,7 @@ def client(monkeypatch):
     monkeypatch.setattr(food_app, "food_classes", CLASSES)
     monkeypatch.setattr(food_app, "food_model", FakeModel())
     monkeypatch.setattr(food_app, "detector", None)
+    monkeypatch.setattr(food_app, "food_gate", None)  # fallback rule unless a test installs a FakeGate
     # Not used as a context manager, so the lifespan (which loads the real weights) does not run.
     return TestClient(food_app.app)
 
@@ -236,7 +237,7 @@ def test_contract_fields(client, monkeypatch):
     monkeypatch.setattr(food_app, "model_version", "resnet50-3bc8900d")
     body = post(client, plate_bytes()).json()
 
-    assert body["contract_version"] == "1.1"
+    assert body["contract_version"] == food_app.CONTRACT_VERSION
     assert body["model_version"] == "resnet50-3bc8900d"
     assert body["is_food"] is True
     assert body["food_score"] == body["top_predictions"][0]["confidence"]
@@ -300,4 +301,135 @@ def test_weights_version_names_the_file_by_content(tmp_path):
 def test_health_reports_versions(client, monkeypatch):
     monkeypatch.setattr(food_app, "model_version", "resnet50-3bc8900d")
     body = client.get("/api/health").json()
-    assert body["model_version"] == "resnet50-3bc8900d" and body["contract_version"] == "1.1"
+    assert body["model_version"] == "resnet50-3bc8900d" and body["contract_version"] == food_app.CONTRACT_VERSION
+
+
+class FakeGate(nn.Module):
+    """Food / non-food gate that always gives the same P(food)."""
+
+    def __init__(self, p_food):
+        super().__init__()
+        self.logit = torch.logit(torch.tensor([[p_food]]))
+
+    def forward(self, x):
+        return self.logit.repeat(x.shape[0], 1)
+
+
+def test_gate_decides_when_loaded_even_if_classifier_is_sure(client, monkeypatch):
+    # FakeModel is sure it is a hamburger; the gate says this is not food (a piano): the gate wins.
+    monkeypatch.setattr(food_app, "food_gate", FakeGate(0.02))
+    body = post(client, plate_bytes()).json()
+    assert body["is_food"] is False
+    assert body["food_score"] == pytest.approx(0.02, abs=1e-3)
+
+
+def test_gate_accepts_food_the_classifier_is_unsure_about(client, monkeypatch):
+    # A dish outside the 125 classes (mercimek): the classifier is unsure, the gate still sees food.
+    monkeypatch.setattr(food_app, "food_model", UnsureModel())
+    monkeypatch.setattr(food_app, "food_gate", FakeGate(0.97))
+    body = post(client, plate_bytes()).json()
+    assert body["is_food"] is True
+    assert body["food_score"] == pytest.approx(0.97, abs=1e-3)
+
+
+def test_gate_architecture_matches_saved_weights(tmp_path, monkeypatch):
+    path = tmp_path / "gate.pth"
+    torch.save(food_app.build_gate().state_dict(), path)
+    monkeypatch.setattr(food_app, "GATE_FILE", path)
+    assert food_app.load_gate() is not None
+
+
+def test_missing_or_broken_gate_falls_back_to_rule(tmp_path, monkeypatch):
+    monkeypatch.setattr(food_app, "GATE_FILE", tmp_path / "missing.pth")
+    assert food_app.load_gate() is None
+    broken = tmp_path / "broken.pth"
+    broken.write_bytes(b"not a model")
+    monkeypatch.setattr(food_app, "GATE_FILE", broken)
+    assert food_app.load_gate() is None
+
+
+def test_health_reports_gate(client, monkeypatch):
+    assert client.get("/api/health").json()["food_gate"] is False
+    monkeypatch.setattr(food_app, "food_gate", FakeGate(0.9))
+    assert client.get("/api/health").json()["food_gate"] is True
+
+
+# --- Day 3: stored photos (EXIF / GPS removal, thumbnail) and confidence level ---------------------------------------
+
+def phone_photo_bytes() -> bytes:
+    """A 400 x 300 JPEG saved sideways like a phone does (Orientation 6 = turn 90 degrees), with GPS and camera data."""
+    exif = Image.Exif()
+    exif[0x0112] = 6                      # Orientation
+    exif[0x010F] = "PhoneMaker"           # camera make
+    exif[0x8825] = {1: "N", 2: (41.0, 2.0, 30.0), 3: "E", 4: (29.0, 1.0, 10.0)}  # GPS: a home address
+    buffer = BytesIO()
+    Image.open(BytesIO(plate_bytes())).save(buffer, format="JPEG", exif=exif)
+    return buffer.getvalue()
+
+
+def decode(b64: str) -> Image.Image:
+    import base64
+    return Image.open(BytesIO(base64.b64decode(b64)))
+
+
+def test_phone_photo_test_data_really_has_gps():
+    exif = Image.open(BytesIO(phone_photo_bytes())).getexif()
+    assert exif[0x0112] == 6 and 0x8825 in exif
+
+
+def test_prepared_photo_has_no_metadata_and_is_upright(client):
+    response = client.post("/prepare-photo", files={"file": ("meal.jpg", phone_photo_bytes(), "image/jpeg")})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["metadata_removed"] is True and body["content_type"] == "image/jpeg"
+    photo, thumbnail = decode(body["photo"]), decode(body["thumbnail"])
+    for image in (photo, thumbnail):
+        assert image.format == "JPEG"
+        assert len(image.getexif()) == 0          # no GPS, no camera, no orientation tag left
+        assert "exif" not in image.info
+    assert (photo.width, photo.height) == (body["width"], body["height"]) == (300, 400)  # turned upright
+    assert max(thumbnail.size) <= food_app.THUMBNAIL_SIDE
+    assert (thumbnail.width, thumbnail.height) == (body["thumbnail_width"], body["thumbnail_height"])
+
+
+def test_prepared_photo_is_shrunk_to_storage_size(client):
+    big = image_bytes(size=(4000, 3000))
+    body = client.post("/prepare-photo", files={"file": ("meal.jpg", big, "image/jpeg")}).json()
+    assert max(body["width"], body["height"]) == food_app.STORED_PHOTO_SIDE
+
+
+@pytest.mark.parametrize("content,content_type", [(b"", "image/jpeg"), (b"not an image", "image/jpeg"),
+                                                  (image_bytes(), "application/pdf")])
+def test_prepare_photo_rejects_invalid_uploads(client, content, content_type):
+    response = client.post("/prepare-photo", files={"file": ("x", content, content_type)})
+    assert response.status_code == 400
+
+
+def test_predict_turns_sideways_phone_photos_upright(client, monkeypatch):
+    seen = []
+    monkeypatch.setattr(food_app, "check_quality", lambda image: seen.append(image.size) or
+                        {"ok": True, "issues": [], "brightness": 0.5, "blur_score": 100.0})
+    assert post(client, phone_photo_bytes()).status_code == 200
+    assert seen == [(300, 400)]
+
+
+@pytest.mark.parametrize("confidence,level", [(0.95, "high"), (0.80, "high"), (0.79, "medium"), (0.50, "medium"),
+                                              (0.49, "low"), (0.0, "low")])
+def test_confidence_level(confidence, level):
+    assert food_app.confidence_level(confidence) == level
+
+
+# --- Day 5: unsure recognition ----------------------------------------------------------------------------------------
+
+def test_sure_guess_is_high(client):
+    body = post(client, plate_bytes()).json()
+    assert body["confidence"] >= 0.80 and body["confidence_level"] == "high"
+
+
+def test_unsure_guess_is_low_and_still_offers_three_choices(client, monkeypatch):
+    monkeypatch.setattr(food_app, "food_model", UnsureModel())
+    body = post(client, plate_bytes()).json()
+    assert body["confidence_level"] == "low"
+    assert len(body["top_predictions"]) == 3              # the patient picks one of these
+    assert body["requires_user_confirmation"] is True     # never saved without the patient
