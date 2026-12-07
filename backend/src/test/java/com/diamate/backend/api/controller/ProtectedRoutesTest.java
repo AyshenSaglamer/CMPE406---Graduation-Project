@@ -44,25 +44,39 @@ import com.diamate.backend.service.ReminderService;
 import com.diamate.backend.service.UserService;
 
 /**
- * Every endpoint of every controller, found from Spring's own list of mappings (not a hand-written list), is called
- * without a token. Only the three public endpoints may answer something other than 401, so an endpoint added later
- * is covered automatically: if it is reachable without a token, this test fails.
+ * Every endpoint of every controller, found from Spring's own list of mappings
+ * (not a hand-written list), is called without a token.
+ *
+ * Only the public endpoints may answer something other than 401, so an endpoint
+ * added later is covered automatically: if it is reachable without a token,
+ * this test fails.
  */
-@WebMvcTest( // no "controllers": all controllers of the application are loaded
-        // Fixed, test-only key (base64 of "test-only-jwt-key-not-a-real-secret-0123456789"); the real one lives in .env.
-        properties = "diamate.jwt.secret=dGVzdC1vbmx5LWp3dC1rZXktbm90LWEtcmVhbC1zZWNyZXQtMDEyMzQ1Njc4OQ==")
-@Import({ SecurityConfig.class, ProblemDetailSecurityHandler.class, ActiveAccountValidator.class })
+@WebMvcTest(
+        // no "controllers": all controllers of the application are loaded
+        // Fixed, test-only key
+        // (base64 of "test-only-jwt-key-not-a-real-secret-0123456789");
+        // the real one lives in .env.
+        properties =
+                "diamate.jwt.secret="
+                        + "dGVzdC1vbmx5LWp3dC1rZXktbm90LWEtcmVhbC1zZWNyZXQtMDEyMzQ1Njc4OQ==")
+@Import({
+        SecurityConfig.class,
+        ProblemDetailSecurityHandler.class,
+        ActiveAccountValidator.class
+})
 class ProtectedRoutesTest {
 
     private static final Set<String> PUBLIC_ENDPOINTS = Set.of(
             "POST /api/v1/auth/register",
             "POST /api/v1/auth/login",
             "POST /api/v1/auth/refresh",
-            "GET /api/v1/health");
+            "GET /api/v1/health"
+    );
 
-    // 62 controller endpoints (+ /actuator/health, which is not a controller). When this changes, update the
-    // endpoint inventory in docs/BACKEND_REVIEW.md, the README and AuthorizationMatrixTest.
-    private static final int ENDPOINT_COUNT = 62;
+    // 63 controller endpoints (+ /actuator/health, which is not a controller).
+    // When this changes, update the endpoint inventory in docs/BACKEND_REVIEW.md,
+    // the README and AuthorizationMatrixTest.
+    private static final int ENDPOINT_COUNT = 63;
 
     @Autowired
     private MockMvc mockMvc;
@@ -121,50 +135,114 @@ class ProtectedRoutesTest {
 
     @Test
     void everyEndpointExceptTheThreePublicOnesNeedsAToken() throws Exception {
+
         Map<String, Integer> statusWithoutToken = new TreeMap<>();
+
         for (String endpoint : endpoints()) {
+
             String[] methodAndPath = endpoint.split(" ", 2);
-            statusWithoutToken.put(endpoint, mockMvc.perform(withoutToken(methodAndPath[0], methodAndPath[1]))
-                    .andReturn().getResponse().getStatus());
+
+            statusWithoutToken.put(
+                    endpoint,
+                    mockMvc.perform(
+                                    withoutToken(
+                                            methodAndPath[0],
+                                            methodAndPath[1]))
+                            .andReturn()
+                            .getResponse()
+                            .getStatus()
+            );
         }
 
-        assertThat(statusWithoutToken).hasSize(ENDPOINT_COUNT);
+        assertThat(statusWithoutToken)
+                .hasSize(ENDPOINT_COUNT);
+
         Set<String> reachableWithoutToken = new TreeSet<>();
+
         statusWithoutToken.forEach((endpoint, status) -> {
             if (status != 401) {
                 reachableWithoutToken.add(endpoint);
             }
         });
+
         assertThat(reachableWithoutToken)
-                .as("endpoints that answered without a token (status per endpoint: %s)", statusWithoutToken)
+                .as(
+                        "endpoints that answered without a token "
+                                + "(status per endpoint: %s)",
+                        statusWithoutToken)
                 .isEqualTo(PUBLIC_ENDPOINTS);
-        // A protected endpoint is refused before the controller: no service was called.
-        verifyNoInteractions(userService, patientService, glucoseLogService, insulinLogService, mealLogService,
-                activityLogService, aiService, alertService, aiEntryService, reminderService);
+
+        // A protected endpoint is refused before the controller:
+        // no service was called.
+        verifyNoInteractions(
+                userService,
+                patientService,
+                glucoseLogService,
+                insulinLogService,
+                mealLogService,
+                activityLogService,
+                aiService,
+                alertService,
+                aiEntryService,
+                reminderService
+        );
     }
 
-    /** "METHOD /path" for every controller method; Spring's /error endpoint is left out (it is not an API). */
+    /**
+     * "METHOD /path" for every controller method;
+     * Spring's /error endpoint is left out (it is not an API).
+     */
     private Set<String> endpoints() {
+
         Set<String> endpoints = new TreeSet<>();
-        for (RequestMappingInfo info : handlerMapping.getHandlerMethods().keySet()) {
+
+        for (RequestMappingInfo info :
+                handlerMapping.getHandlerMethods().keySet()) {
+
             for (String path : info.getPatternValues()) {
+
                 if (path.startsWith("/error")) {
                     continue;
                 }
-                for (RequestMethod method : info.getMethodsCondition().getMethods()) {
-                    endpoints.add(method.name() + " " + path);
+
+                for (RequestMethod method :
+                        info.getMethodsCondition().getMethods()) {
+
+                    endpoints.add(
+                            method.name() + " " + path
+                    );
                 }
             }
         }
+
         return endpoints;
     }
 
-    /** Path variables ({patientId}, {logId}) become 1; POST and PUT get an empty JSON object as body. */
-    private static MockHttpServletRequestBuilder withoutToken(String method, String pathPattern) {
-        MockHttpServletRequestBuilder request = request(HttpMethod.valueOf(method), pathPattern.replaceAll("\\{[^}]+}", "1"));
-        if (method.equals("POST") || method.equals("PUT")) {
-            request.contentType(MediaType.APPLICATION_JSON).content("{}");
+    /**
+     * Path variables ({patientId}, {logId}) become 1;
+     * POST and PUT get an empty JSON object as body.
+     */
+    private static MockHttpServletRequestBuilder withoutToken(
+            String method,
+            String pathPattern) {
+
+        MockHttpServletRequestBuilder request =
+                request(
+                        HttpMethod.valueOf(method),
+                        pathPattern.replaceAll(
+                                "\\{[^}]+}",
+                                "1"
+                        )
+                );
+
+        if (method.equals("POST")
+                || method.equals("PUT")) {
+
+            request
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{}");
         }
+
         return request;
     }
 }
