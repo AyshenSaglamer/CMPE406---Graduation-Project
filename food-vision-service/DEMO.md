@@ -45,7 +45,7 @@ fotoğraf yalnız kapı modeli yüklüyse (`/api/health` → `"food_gate": true`
 | Doğruluk nasıl ölçüldü? | Modelin hiç görmediği resmî test setinde (`reports/foodvision_test_results.json`); 14 gerçek fotoğrafta 10 doğru (`reports/e2e_2026-12-07.md`) |
 | Katalogda olmayan yemek? | En yakın sınıfa gider; güven çoğunlukla düşük çıkar, hasta seçer ya da yazar |
 | Yemek olmayan fotoğraf? | Ayrı küçük kapı modeli (Food-5K + Türk yemekleri, MobileNetV3); yoksa YOLO + güven kuralı |
-| Neden GPU yok? | Sunucu CPU; ResNet50 fotoğraf başına ~0.3 sn, kapı modeli ~20 ms |
+| Neden GPU yok? | Sunucu CPU; bu bilgisayarda ResNet50 tek görüntü ~110 ms, kapı modeli ~30 ms (7 Aralık ölçümü). Tabakta birden fazla yemek varsa her bölge için bir geçiş daha |
 | Model değişirse? | `model_version` ağırlık dosyasının SHA-256'sından; geri bildirimler sürüme göre ayrılır |
 
 ## Prova listesi (3 kez)
