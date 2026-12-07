@@ -11,6 +11,7 @@ Only the backend calls it (POST /api/v1/ai/food -> FoodVisionClient). The photo 
 written to disk. Every answer is a suggestion: the patient must confirm it before anything is saved.
 """
 
+import hashlib
 import json
 import logging
 import os
@@ -22,7 +23,7 @@ from pathlib import Path
 import torch
 import torch.nn as nn
 from fastapi import FastAPI, File, HTTPException, UploadFile
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageFilter, ImageStat, UnidentifiedImageError
 from torchvision import models, transforms
 
 log = logging.getLogger("food-vision")
@@ -59,6 +60,25 @@ DETECTION_MAX_OVERLAP = 0.5      # IoU above which two regions are the same food
 MAX_ITEMS = 5
 CROP_PADDING = 0.08              # a little context around the region helps the classifier
 
+# Response contract (see CONTRACT.md). Raise the minor version when fields are added, the major one when a field is
+# removed or changes meaning.
+CONTRACT_VERSION = "1.1"
+
+# Food / non-food. Baseline until a dedicated food/non-food model replaces it: a photo is food when YOLO found a food
+# region or the classifier's best guess is at least this sure. The contract (is_food, food_score) stays the same.
+FOOD_MIN_CONFIDENCE = 0.30
+
+# Photo quality is measured on a grey copy at most this many pixels per side, so the scores do not depend on the
+# phone's camera resolution.
+QUALITY_SIDE = 512
+# Quality thresholds, set from measured photos (brightness 0..1, blur = Laplacian variance):
+# sharp phone photos 536-880, the same photos blurred 30-36, plain wall/table close to 0.
+MIN_BRIGHTNESS = 0.15  # below this the dish is lost in the dark (x0.1 exposure = 0.08)
+MAX_BRIGHTNESS = 0.92  # above this the colours are burnt out (overexposed = 0.965)
+MIN_BLUR_SCORE = 40.0  # low enough to keep soups and purees, high enough to catch a shaken photo
+# Laplacian kernel: large values at sharp edges, near zero on smooth areas. Its variance is the blur score.
+LAPLACIAN = ImageFilter.Kernel((3, 3), [0, 1, 0, 1, -4, 1, 0, 1, 0], scale=1, offset=128)
+
 DEVICE = torch.device("cpu")
 
 food_transform = transforms.Compose([
@@ -71,6 +91,7 @@ food_transform = transforms.Compose([
 food_classes: list[str] = []
 food_model: nn.Module | None = None
 detector = None  # ultralytics YOLO, or None
+model_version = "unknown"  # "resnet50-" + first 8 hex digits of the weights' SHA-256
 # The ultralytics predictor is not thread-safe; FastAPI runs predict_food in a thread pool.
 detector_lock = threading.Lock()
 
@@ -85,6 +106,15 @@ def load_model() -> tuple[list[str], nn.Module]:
     model.to(DEVICE)
     model.eval()
     return classes, model
+
+
+def weights_version(path: Path) -> str:
+    """Names the weights by their content, so every answer (and every ai_feedback row) says which model made it."""
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return f"resnet50-{digest.hexdigest()[:8]}"
 
 
 def load_detector():
@@ -105,10 +135,11 @@ def load_detector():
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    global food_classes, food_model, detector
+    global food_classes, food_model, detector, model_version
     food_classes, food_model = load_model()
+    model_version = weights_version(WEIGHT_FILE)
     detector = load_detector()
-    print(f"ResNet50 loaded successfully! Classes: {len(food_classes)}. "
+    print(f"ResNet50 {model_version} loaded successfully! Classes: {len(food_classes)}. "
           f"Multi-food detection: {'on' if detector is not None else 'off'}")
     yield
 
@@ -130,6 +161,8 @@ def health():
         "service": "Food Vision API",
         "classes": len(food_classes),
         "multi_food": detector is not None,
+        "model_version": model_version,
+        "contract_version": CONTRACT_VERSION,
     }
 
 
@@ -156,6 +189,53 @@ def read_image(file: UploadFile) -> Image.Image:
         return Image.open(BytesIO(contents)).convert("RGB")
     except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError):
         raise HTTPException(status_code=400, detail="Invalid or corrupted image file.")
+
+
+def measure_quality(image: Image.Image) -> tuple[float, float]:
+    """(brightness 0..1, blur score) of the photo. Blur score: variance of the Laplacian, low = blurry or flat.
+
+    Measured on real phone photos: sharp ~500-900, the same photos blurred (Gaussian r=3) ~30-36, one flat colour 0.
+    """
+    grey = image.convert("L")
+    grey.thumbnail((QUALITY_SIDE, QUALITY_SIDE))
+    brightness = ImageStat.Stat(grey).mean[0] / 255
+    edges = grey.filter(LAPLACIAN)
+    # Pillow leaves the 1-pixel border unfiltered; it would add a large false variance.
+    edges = edges.crop((1, 1, edges.width - 1, edges.height - 1))
+    return brightness, ImageStat.Stat(edges).var[0]
+
+
+def quality_issues(brightness: float, blur_score: float) -> list[str]:
+    """What is wrong with the photo for food recognition, as codes the app turns into a message. Empty = usable.
+
+    Codes: "too_dark", "too_bright", "blurry".
+    """
+    issues = []
+    if brightness < MIN_BRIGHTNESS:
+        issues.append("too_dark")
+    elif brightness > MAX_BRIGHTNESS:
+        issues.append("too_bright")
+    # A dark photo always scores low on blur, so "blurry" there would be a second, wrong reason.
+    if blur_score < MIN_BLUR_SCORE and "too_dark" not in issues:
+        issues.append("blurry")
+    return issues
+
+
+def check_quality(image: Image.Image) -> dict:
+    brightness, blur_score = measure_quality(image)
+    issues = quality_issues(brightness, blur_score)
+    return {
+        "ok": not issues,
+        "issues": issues,
+        "brightness": round(brightness, 3),
+        "blur_score": round(blur_score, 1),
+    }
+
+
+def check_food(top_predictions: list[dict], regions: list[dict]) -> tuple[bool, float]:
+    """(is_food, food_score). Baseline rule, see FOOD_MIN_CONFIDENCE."""
+    food_score = top_predictions[0]["confidence"]
+    return bool(regions) or food_score >= FOOD_MIN_CONFIDENCE, food_score
 
 
 def iou(a: list[float], b: list[float]) -> float:
@@ -243,6 +323,7 @@ def predict_food(file: UploadFile = File(...)):
         raise HTTPException(status_code=503, detail="Model not loaded.")
 
     image = read_image(file)
+    quality = check_quality(image)
     regions = detect_regions(image)
 
     try:
@@ -263,9 +344,18 @@ def predict_food(file: UploadFile = File(...)):
         for region, item_guesses in zip(regions, guesses[1:])
     ]
 
+    is_food, food_score = check_food(top_predictions, regions)
+
+    # A photo that is not food or is too poor still gets its guesses: the answer is 200 and the backend / app decide
+    # what to show ("this does not look like food", "retake in better light"). 4xx stays for broken requests.
     return {
         "success": True,
+        "contract_version": CONTRACT_VERSION,
         "model": "ResNet50",
+        "model_version": model_version,
+        "is_food": is_food,
+        "food_score": round(food_score, 4),
+        "quality": quality,
         "predicted_food": top_predictions[0]["food"],
         "confidence": top_predictions[0]["confidence"],
         "top_predictions": top_predictions,
