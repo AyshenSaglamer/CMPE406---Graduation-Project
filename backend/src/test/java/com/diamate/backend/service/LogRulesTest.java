@@ -118,4 +118,12 @@ class LogRulesTest {
         assertThat(LogRules.source(EntrySource.AI_ASSISTANT, GlucoseSource.class)).isEqualTo(GlucoseSource.AI_ASSISTANT);
         assertThat(LogRules.source(EntrySource.AI_ASSISTANT, InsulinSource.class)).isEqualTo(InsulinSource.AI_ASSISTANT);
     }
+
+    @Test
+    void clinicalWindowDefaultsTo365Days() {
+        LogRules.Window window = LogRules.window(null, null, 0, 50, clock, LogRules.CLINICAL_RANGE);
+
+        assertThat(window.to()).isEqualTo(NOW.plus(LogRules.FUTURE_TOLERANCE));
+        assertThat(window.from()).isEqualTo(window.to().minus(java.time.Duration.ofDays(365)));
+    }
 }

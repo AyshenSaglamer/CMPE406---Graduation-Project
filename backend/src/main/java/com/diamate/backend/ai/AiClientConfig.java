@@ -32,6 +32,22 @@ public class AiClientConfig {
         return client(properties.baseUrl(), properties.connectTimeout(), properties.readTimeout());
     }
 
+    /** Health probes for GET /admin/system: at most 2 s to connect and 3 s to answer, whatever the call timeouts. */
+    static final Duration PROBE_CONNECT_TIMEOUT = Duration.ofSeconds(2);
+    static final Duration PROBE_READ_TIMEOUT = Duration.ofSeconds(3);
+
+    @Bean
+    public ServiceProbe aiHealthProbe(AiProperties properties) {
+        return new ServiceProbe("ai-service", properties.baseUrl(), "/health", PROBE_CONNECT_TIMEOUT,
+                PROBE_READ_TIMEOUT);
+    }
+
+    @Bean
+    public ServiceProbe foodVisionHealthProbe(FoodVisionProperties properties) {
+        return new ServiceProbe("food-vision", properties.baseUrl(), "/api/health", PROBE_CONNECT_TIMEOUT,
+                PROBE_READ_TIMEOUT);
+    }
+
     private static RestClient client(AiProperties properties, Duration readTimeout) {
         return client(properties.baseUrl(), properties.connectTimeout(), readTimeout);
     }

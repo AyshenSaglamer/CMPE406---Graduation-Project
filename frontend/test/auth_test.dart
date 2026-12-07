@@ -95,14 +95,15 @@ void main() {
           ['/api/v1/auth/register', '/api/v1/auth/login']);
     });
 
-    test('a doctor is registered and logged in: no approval step', () async {
-      final user = await register(UserRole.doctor, 'd@example.com');
+    // Doctors are not registered from the app (an admin creates them).
+    test('a caregiver is registered and logged in', () async {
+      final user = await register(UserRole.caregiver, 'c@example.com');
 
-      expect(user.role, UserRole.doctor);
+      expect(user.role, UserRole.caregiver);
       expect(auth.currentUser, isNotNull);
       expect(backend.requests.map((r) => r.url.path),
           ['/api/v1/auth/register', '/api/v1/auth/login']);
-      expect(jsonDecode(backend.requests.first.body)['role'], 'CLINICIAN');
+      expect(jsonDecode(backend.requests.first.body)['role'], 'CAREGIVER');
     });
   });
 

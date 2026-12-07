@@ -29,11 +29,11 @@ docker compose up -d --build
 curl --cacert nginx/ssl/ca.crt https://localhost:8443/api/v1/health
 ```
 
-**Yalnız backend (IDE'den), `backend/` klasöründe:** `cp .env.example .env`, ardından `mvn spring-boot:run`. Adres `http://localhost:8080`.
+**Yalnız backend (IDE'den), `DiaMate/` klasöründe:** `cp .env.example .env`, ardından `mvn spring-boot:run`. Adres `http://localhost:8080`.
 
 | Ortam | Taban adres | Not |
 |---|---|---|
-| IDE'den backend | `http://localhost:8080/api/v1` | Swagger açık (`API_DOCS_ENABLED=true`, `backend/.env.example`) |
+| IDE'den backend | `http://localhost:8080/api/v1` | Swagger açık (`API_DOCS_ENABLED=true`, `DiaMate/.env.example`) |
 | Tam stack | `https://localhost:8443/api/v1` | Telefon/simülatör `nginx/ssl/ca.crt`'ye bir kez güvenmeli (iOS: `xcrun simctl keychain booted add-root-cert nginx/ssl/ca.crt`) |
 | Android emülatör | `https://10.0.2.2:8443/api/v1` | Emülatörün host'a giden adresi |
 | Production | `https://<DOMAIN>/api/v1` | [deploy/DEPLOYMENT.md](../../deploy/DEPLOYMENT.md) |
@@ -103,6 +103,17 @@ Oturumlar `auth_sessions` tablosundadır (V11): bir satır = bir cihazdaki bir g
 
 Tam tablo: README "Yetkilendirme (RBAC)".
 
+### Klinik kayıtlar
+
+Tahlil, vital bulgu, tarama, klinik olay, durum ve vizit notu `/api/v1/patients/{patientId}/` altındadır: `lab-results`, `vital-signs`, `screenings`, `clinical-events`, `conditions`, `clinical-notes`. Her biri `POST`, `GET` (liste), `GET /{id}`, `PUT /{id}` ve `DELETE /{id}` sunar. Ayrıca `GET /lab-test-types` (katalog), `glucose-metrics`, `latest-labs`, `clinical-summary` ve `treatment-plan` (`GET`, doktor için `PUT`) vardır.
+
+- **Kim okur:** hastanın kendisi ya da `canViewReports` izni olan doktor/bakıcı. Erişim yoksa **404** `Patient not found`.
+- **Kim yazar:** hasta, yöneten bakıcı ya da `canViewReports` izni olan doktor (`clinical_write`). Diğerleri 404.
+- **Sahiplik kuralı:** `PUT` ve `DELETE` yalnızca kaydı giren kişiye açıktır; başkası **403** ve `detail` = `Only the person who entered this record can change it`. İstisna: yazarın `clinical_write` erişimi bittiyse (ilişki iptal edildi) hasta kaydı silebilir, değiştiremez.
+- **`source`:** istemci göndermez; sunucu girenin rolünden belirler (`MANUAL` hasta/bakıcı, `CLINICIAN` doktor; `vital-signs`'ta ayrıca `DEVICE`). Notlarda `source` yoktur, yazar `enteredBy`'dır.
+- **Varsayılan aralık:** listelerde `from`/`to` verilmezse **son 365 gün** (günlük kayıtlarda 14 gün). `glucose-metrics` son 14 gündür ve `reports` izninin yanında `glucose` izni ister (yoksa 404; yapay zekâ özetiyle aynı kural).
+- Silme soft delete'tir; silinen kayıt listede ve tek kayıtta görünmez. Doktor okumaları denetim kaydına `VIEW_PATIENT_DATA` (`CLINICAL`) olarak yazılır; hastadan başkasının eklediği kayıt `HEALTH_LOG_CREATED`, değiştirme ve silme `HEALTH_LOG_UPDATED` / `HEALTH_LOG_DELETED` olur ve `entity_type` kaynağın adıdır (`LAB_RESULTS`, `VITAL_SIGNS`, `SCREENINGS`, `CLINICAL_EVENTS`, `CONDITIONS`, `CLINICAL_NOTES`, `TREATMENT_PLANS`). `treatment-plan` `PUT`'u hasta başına sıraya girer (advisory lock), iki eşzamanlı istek iki aktif plan bırakmaz.
+
 ## 6. Offline kayıt ve senkron (`clientUuid`)
 
 Telefon her yeni kayıt (glukoz, insülin, öğün, aktivite) için bir UUID üretir ve `clientUuid` alanında gönderir:
@@ -150,8 +161,8 @@ Kontrol listesi (testler unutulanı yakalar, ama sırayla gitmek daha hızlı):
 ## 10. Testler
 
 ```bash
-cd backend && mvn test                              # backend (Docker açıksa veritabanı testleri de)
-cd frontend && flutter test                 # mobil uygulama
+cd DiaMate && mvn test                              # backend (Docker açıksa veritabanı testleri de)
+cd DiaMate/Frontend && flutter test                 # mobil uygulama
 cd ai-service && python -m pytest -q                # AI servisi
 npx -y newman@6.2.1 run postman/DiaMate.postman_collection.json   # API uçtan uca (backend açık olmalı)
 python3 tools/api_fuzz_scan.py --base http://localhost:8080/api/v1  # "500 yok" taraması

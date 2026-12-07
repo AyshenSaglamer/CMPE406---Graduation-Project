@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
@@ -166,11 +167,11 @@ class AiServiceTest {
         assertThat(sent.getValue().mealLogs()).isEmpty();
         assertThat(sent.getValue().activityLogs()).isEmpty();
         verifyNoInteractions(mealRepository, activityRepository);
-        // One audit row per data type the caregiver tried to read, allowed or not.
+        // One audit row per data type that was read. Meals and activities were left out, not refused: no row, so
+        // the patient's access log does not show reads the caregiver never attempted.
         verify(auditService).patientDataViewed(CAREGIVER, PATIENT, PatientDataType.REPORTS, true);
         verify(auditService).patientDataViewed(CAREGIVER, PATIENT, PatientDataType.GLUCOSE_LOGS, true);
-        verify(auditService).patientDataViewed(CAREGIVER, PATIENT, PatientDataType.MEAL_LOGS, false);
-        verify(auditService).patientDataViewed(CAREGIVER, PATIENT, PatientDataType.ACTIVITY_LOGS, false);
+        verifyNoMoreInteractions(auditService);
     }
 
     @Test

@@ -108,6 +108,39 @@ class AiClientTest {
         server.verify();
     }
 
+    /**
+     * pandas (ai-service) guesses one timestamp format from the first record and turns every record written
+     * differently into NaT, which fails the whole analysis with 422 "All timestamps must be valid". An Instant with
+     * a fraction ("...:00.123456Z") next to one without must therefore never be sent: all go as whole seconds.
+     */
+    @Test
+    void patientSummarySendsEveryTimestampInTheSameFormat() {
+        RestClient.Builder builder = RestClient.builder().baseUrl(BASE_URL);
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(requestTo(BASE_URL + "/api/v1/integration/patient-summary"))
+                .andExpect(content().json("""
+                        {"glucoseLogs":[{"measurementTime":"2026-10-05T08:00:00Z"},
+                                        {"measurementTime":"2026-10-05T08:05:00Z"}],
+                         "mealLogs":[{"eatenAt":"2026-10-05T07:30:00Z"}],
+                         "activityLogs":[{"startedAt":"2026-10-05T09:00:00Z"}]}
+                        """, false))
+                .andRespond(withSuccess("""
+                        {"status":"SUCCESS","summary":{}}
+                        """, MediaType.APPLICATION_JSON));
+
+        new AiClient(builder.build()).patientSummary(new FastApiPatientSummaryRequest(
+                List.of(new FastApiPatientSummaryRequest.Glucose(1, 5, 140, Instant.parse("2026-10-05T08:00:00Z"), null),
+                        new FastApiPatientSummaryRequest.Glucose(2, 5, 150,
+                                Instant.parse("2026-10-05T08:05:00.123456Z"), null)),
+                List.of(new FastApiPatientSummaryRequest.Meal(10, 5, Instant.parse("2026-10-05T07:30:00.5Z"),
+                        new BigDecimal("45.5"), null)),
+                List.of(new FastApiPatientSummaryRequest.Activity(20, 5, Instant.parse("2026-10-05T09:00:00.999Z"),
+                        new BigDecimal("30"), null)),
+                70, 180));
+
+        server.verify();
+    }
+
     @Test
     void patientSummaryRejectedByTheAiServiceWithoutDetailIsA422WithAGeneralText() {
         RestClient.Builder builder = RestClient.builder().baseUrl(BASE_URL);
@@ -133,6 +166,28 @@ class AiClientTest {
                 .isInstanceOf(AiServiceException.class)
                 .hasMessage("The AI service is currently unavailable")
                 .satisfies(e -> assertThat(((AiServiceException) e).getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
+    }
+
+    @Test
+    void aServiceThatAcceptsButNeverAnswersIsA503AfterTheReadTimeout() throws Exception {
+        // A hung AI service: the connection is accepted, no answer ever comes. The read timeout must end the request.
+        try (java.net.ServerSocket hung = new java.net.ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress())) {
+            RestClient client = new AiClientConfig().aiRestClient(new AiProperties(
+                    "http://127.0.0.1:" + hung.getLocalPort(), Duration.ofSeconds(1), Duration.ofMillis(300),
+                    Duration.ofMillis(300)));
+            long start = System.nanoTime();
+
+            assertThatThrownBy(() -> new AiClient(client).parseMultiple("glucose 130"))
+                    .isInstanceOf(AiServiceException.class)
+                    .hasMessage("The AI service is currently unavailable")
+                    .satisfies(e -> assertThat(((AiServiceException) e).getStatus())
+                            .isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
+            assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(5));
+            assertThatThrownBy(() -> new AiClient(client).patientAnalysis(AiAnalysis.ANOMALY,
+                    new FastApiPatientSummaryRequest(List.of(), List.of(), List.of(), 70, 180)))
+                    .isInstanceOfSatisfying(AiServiceException.class,
+                            e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
+        }
     }
 
     // ---------- analyses ----------

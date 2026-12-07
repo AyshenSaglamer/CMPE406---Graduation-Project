@@ -8,8 +8,6 @@
 | İncelenen kod | `melih` dalı, commit `5079967` + bu günün düzeltmesi (rol adı `CLINICIAN`'a geri alındı) |
 | Karşılaştırılan | Takım reposu `CMPE406---Graduation-Project`: `backend`, `frontend` (Flutter), `ai` (FastAPI) dalları, 11 Ekim'deki son `fetch` hali |
 
-> **Takım reposu için not:** Bu rapor Melih'in çalışma reposunda yazıldı. Oradaki `DiaMate/` klasörü bu repodaki `backend/` klasörüdür; `DiaMate/Frontend` Flutter uygulamasıdır (bu repoda `frontend` dalı); `../Database` şema paketi bu repoda kök dizindeki `Database/` klasörüdür (veri dosyaları `Database/data` hariç). `.github/workflows/ci.yml` bu repoda `.github/workflows/backend-ci.yml`'dir ve yalnızca backend'i çalıştırır.
-
 Bu doküman her gün güncellenir. Bölüm 0–7 1. günün incelemesidir; sayılar ve bulguların durumu 6. günün sonuna göre güncellendi.
 
 > **Güncel güvenlik durumu `SECURITY.md`'dedir (24 Kasım).** Bu dokümanın güvenlik bölümleri (12, 14, 15) o günün kaydıdır. Örneğin 12.6'daki takım compose, Nginx ve giriş hız sınırı önerileri 23 Kasım'da uygulandı, B-9 doktor onayı 17 Kasım'da kaldırıldı. İkisi çelişirse `SECURITY.md` geçerlidir.
@@ -18,8 +16,8 @@ Bu doküman her gün güncellenir. Bölüm 0–7 1. günün incelemesidir; sayı
 
 | Ölçü | Değer |
 |---|---|
-| Endpoint | **60**: Food Vision 2 (25 Kasım, Ayşenur: `POST /ai/food/nutrition`, `GET /ai/food/search`, bölüm 19), oturum 2 (24 Kasım'da, `POST /auth/refresh` ve `/auth/logout`, bölüm 18), hatırlatıcılar 7 (23 Kasım'da, Nilsu: tanımlar ve Alındı/Atlandı/Kaçırıldı cevapları), yemek fotoğrafı 1 (23 Kasım'da, `POST /ai/food`, bölüm 17), yapay zekâ 5 (22 Kasım'da, Ayşen'in entegrasyonu: ses, anomaly, data-quality, drift, prediction), denetim kaydı okuma 2 (17 Kasım'da: hastanın erişim geçmişi, admin araması), bakım ilişkileri 6 (17 Kasım'da), health 2, auth 2, kullanıcı/rol 4 (`PATCH /admin/users/{id}/status` 5. günde), hasta özeti 1, sağlık kayıtları 4 × 5 = 20, uyarılar 4 (Nilsu'nun 3'ü + `GET /care-team/alerts` 5. günde), yapay zekâ 2 |
-| Otomatik test | **530**, hepsi geçiyor (`mvn test`; 15'i Testcontainers ile Docker'da PostgreSQL'e karşı çalışan veritabanı testi, Docker yoksa atlanır). 23 Kasım'da 448 (yemek fotoğrafı 37 test), sonra 452 (`AI_PHOTO` öğün kaydı 4 test), sonra 453 (V10 veritabanı testi), main birleştirmesinde 483 (Nilsu’nun hatırlatıcıları 30 test), 24 Kasım'da 506 (refresh token ve logout 23 test), 25 Kasım'da 530 (Food Vision 3 haftalık plan, Ayşenur; bölüm 19). 22 Kasım'da 375, sonra 411 (yapay zekâ entegrasyonu 36 test) (veritabanı testleri ve düşük bulguların testleri). 17 Kasım'da 268 (bakım ilişkileri 17 test), sonra 292 (`HealthDataAccessTest` 24 test), sonra 302 (süreli paylaşım 10 test), sonra 317 (denetim kaydı 15 test), sonra 356 (`StrictJsonWebTest` 39 test, bölüm 14). Ayrıca gerçek veritabanında `fn_can_access` için 54 kontrol (`Database/tools/access_rules_test.sql`). 1. günde 139, 2. günde 148, 3. günde 188, 4. günde 205, birleştirmede 210, 5. günde 234 |
+| Endpoint | **60**: Food Vision 2 (25 Kasım, Ayşenur: `POST /ai/food/nutrition`, `GET /ai/food/search`, bölüm 20), oturum 2 (24 Kasım'da, `POST /auth/refresh` ve `/auth/logout`, bölüm 18), hatırlatıcılar 7 (23 Kasım'da, Nilsu: tanımlar ve Alındı/Atlandı/Kaçırıldı cevapları), yemek fotoğrafı 1 (23 Kasım'da, `POST /ai/food`, bölüm 17), yapay zekâ 5 (22 Kasım'da, Ayşen'in entegrasyonu: ses, anomaly, data-quality, drift, prediction), denetim kaydı okuma 2 (17 Kasım'da: hastanın erişim geçmişi, admin araması), bakım ilişkileri 6 (17 Kasım'da), health 2, auth 2, kullanıcı/rol 4 (`PATCH /admin/users/{id}/status` 5. günde), hasta özeti 1, sağlık kayıtları 4 × 5 = 20, uyarılar 4 (Nilsu'nun 3'ü + `GET /care-team/alerts` 5. günde), yapay zekâ 2 |
+| Otomatik test | **520**, hepsi geçiyor (`mvn test`; 14'ü Testcontainers ile Docker'da PostgreSQL'e karşı çalışan veritabanı testi, Docker yoksa atlanır). 23 Kasım'da 448 (yemek fotoğrafı 37 test), sonra 452 (`AI_PHOTO` öğün kaydı 4 test), sonra 453 (V10 veritabanı testi), main birleştirmesinde 483 (Nilsu’nun hatırlatıcıları 30 test), 24 Kasım'da 506 (refresh token ve logout 23 test). 22 Kasım'da 375, sonra 411 (yapay zekâ entegrasyonu 36 test) (veritabanı testleri ve düşük bulguların testleri). 17 Kasım'da 268 (bakım ilişkileri 17 test), sonra 292 (`HealthDataAccessTest` 24 test), sonra 302 (süreli paylaşım 10 test), sonra 317 (denetim kaydı 15 test), sonra 356 (`StrictJsonWebTest` 39 test, bölüm 14). Ayrıca gerçek veritabanında `fn_can_access` için 54 kontrol (`Database/tools/access_rules_test.sql`). 1. günde 139, 2. günde 148, 3. günde 188, 4. günde 205, birleştirmede 210, 5. günde 234; Food Vision 3 haftalık plan (Ayşenur, bölüm 20) 10 test ekledi |
 | Postman | 18 klasörde **465** istek ve 711 assertion; yerel veritabanında ve gerçek FastAPI ile hepsi geçiyor. 3. haftada eklenen klasörler: "Care relationships" (34 istek), "Permissions" (66), "Time-limited sharing" (20), "Audit log" (31), "OWASP Top 10" (73), "AI analyses and voice" (36). 1. günde 7 klasör, 105 istek |
 | Şema sürümü | Flyway V11 (V11 24 Kasım'da: `auth_sessions`, refresh token ve logout; `V1` = `Database/sql` paketi; V5 3. günde, V6 4. günde, V7 5. günde, V8 3. haftada: durdurulmuş hastanın verisi bakım ekibine kapalı; V9 23 Kasım'da: fotoğraf modelinin 24 Türk yemeği `food_catalog`'a; V10 23 Kasım'da: Food-101'in 101 yemeği, research yüklemesi olmayan veritabanları için) |
 | Takım reposu | `backend` dalı GP ile aynı kodu taşıyor (yalnız `README.md` farklı). `backend`, `frontend` ve `ai` dalları henüz `main`'e merge edilmedi |
@@ -95,7 +93,7 @@ Hata cevabı iki yerde üretilir:
 
 1. `@Valid` alan kurallarını kontrol eder: ad/soyad yalnız harf, e-posta biçimi, şifre en az 8 karakter. Ayrıca `TextDeserializer` kontrol karakterlerini reddeder.
 2. `AuthService.register` şu kuralları uygular:
-   - `ADMIN` kendi kendine kayıt olamaz (400).
+   - `ADMIN` kendi kendine kayıt olamaz (400). Aralık 2026'dan beri `CLINICIAN` da kayıt olamaz (400); doktor hesabını admin `POST /admin/clinicians` ile açar.
    - En az 16 yaş gerekir, en fazla 120 yıl önce doğmuş olunabilir (400).
    - `PasswordPolicy`: 72 bayt sınırı, yaygın şifreler ve e-postanın kendisi reddedilir.
 3. E-posta küçük harfe çevrilir. Aynı e-posta varsa 409 döner. Paralel isteklerde benzersizlik ihlali de 409'a çevrilir.
@@ -185,7 +183,7 @@ Tüm adresler `/api/v1` ile başlar (actuator hariç).
 - W3 = Health logs & alerts (Week 2 Day 3)
 - W4 = AI workflow (Week 2 Day 4)
 
-Bunlara ek olarak `ProtectedRoutesTest` (2. gün; 3. günde 30, 4. günde 31, birleştirmede 32, 5. günde 34 endpoint'e güncellendi; rol kuralları ayrıca `AuthorizationMatrixTest`'te) tablodaki tüm endpoint'leri token'sız çağırır ve yalnızca `register`, `login` ve `health`'in 401 dışında cevap verdiğini doğrular.
+Bunlara ek olarak `ProtectedRoutesTest` (2. gün; 3. günde 30, 4. günde 31, birleştirmede 32, 5. günde 34, klinik API ile 96, Nilsu'nun doktor paneliyle birleşince 100, `POST /admin/clinicians` ile 101, yemek kataloğuyla 105, sistem durumuyla 106, takım reposundaki Food Vision'ın iki ucuyla (`POST /ai/food/nutrition`, `GET /ai/food/search`) 108 endpoint'e güncellendi; rol kuralları ayrıca `AuthorizationMatrixTest`'te) tablodaki tüm endpoint'leri token'sız çağırır ve yalnızca `register`, `login` ve `health`'in 401 dışında cevap verdiğini doğrular.
 
 ### 3.1 Kimlik, kullanıcı, hasta özeti, yapay zekâ
 
@@ -196,14 +194,21 @@ Bunlara ek olarak `ProtectedRoutesTest` (2. gün; 3. günde 30, 4. günde 31, bi
 | `POST /auth/register` | herkese açık | — | 201 | 400, 405, 409, 413 | `AuthControllerTest`, `AuthServiceTest`, `PasswordPolicyTest` | A, V, B, W |
 | `POST /auth/login` | herkese açık | — | 200 | 400, 401, 403, 429 | `AuthControllerTest`, `AuthServiceTest`, `AuditServiceTest`, `JwtServiceTest` | A, V, B, W |
 | `GET /users/me` | giriş yapmış herkes | yalnız kendisi | 200 | 401, 403 | `RbacWebTest`, `UserServiceTest` | R, W |
-| `GET /admin/users` | `ADMIN` | sağlık verisi yok | 200 | 401, 403 | `RbacWebTest`, `UserServiceTest` | R |
+| `POST /admin/clinicians` *(Aralık)* | `ADMIN` | doktor hesabı açar; şifre kuralları, `CLINICIAN_CREATED` denetimi | 201 | 400, 401, 403, 409 | `RbacWebTest`, `AuthServiceTest`, `AdminClinicianIntegrationTest` | Admin |
+| `GET /admin/system` *(Aralık)* | `ADMIN` | rol başına hesap sayıları, yemek sayıları, servis durumu (AI ve yemek tanıma 2+3 sn sınırla, paralel) | 200 | 401, 403 | `AdminSystemWebTest`, `SystemStatusServiceTest`, `ServiceProbeTest`, `AdminSystemStatusIntegrationTest` | Admin |
+| `GET`/`POST /admin/foods`, `PUT /admin/foods/{id}`, `PATCH /admin/foods/{id}/verification` *(Aralık)* (4) | `ADMIN` | yemek kataloğu: ekleme, düzenleme (değer değişince doğrulama düşer), doğrulama (kalori ve karbonhidrat şart), `FOOD_*` denetimi | 200, 201 | 400, 401, 403, 404, 409 | `AdminFoodWebTest`, `FoodCatalogServiceTest`, `AdminFoodCatalogIntegrationTest` | Admin |
+| `GET /admin/users` | `ADMIN` | sağlık verisi yok; *(Aralık)* `q`, `role`, `active` filtreleri ve sayfalama | 200 | 400, 401, 403 | `RbacWebTest`, `UserServiceTest`, `AdminUserSearchIntegrationTest` | R, Admin |
 | `PATCH /admin/users/{userId}/status` *(5. gün)* | `ADMIN` | kendi hesabı hariç; denetim kaydı | 200 | 400, 401, 403, 404, 409 | `RbacWebTest`, `UserServiceTest` | W5 |
 | `GET /care-team/patients` | `CLINICIAN`, `CAREGIVER` | yalnız ACTIVE ilişkiler | 200 | 401, 403 | `RbacWebTest`, `PatientServiceTest` | R |
+| `GET /care-team/patients/summary` | `CLINICIAN`, `CAREGIVER` | yalnız ACTIVE ilişkiler; glukoz ve uyarı alanları kendi izniyle (`fn_can_access`), gösterilen her hasta için audit | 200 | 400 (`days` 1–90 dışı), 401, 403 | `RbacWebTest`, `PatientServiceTest`, `CareAccessIntegrationTest` | R |
 | `GET /care-team/alerts` *(5. gün)* | `CLINICIAN`, `CAREGIVER` | uyarı paylaşan hastalar; sayfadaki hastalar denetime yazılır | 200, sayfalı | 400, 401, 403 | `RbacWebTest`, `AlertServiceTest` | W5 |
 | `GET /patients/{id}/overview` | giriş yapmış herkes | `fn_can_access(…, 'glucose')` | 200 | 400, 401, 404 | `RbacWebTest`, `PatientServiceTest` | R, L, B |
 | `GET /patients/{id}/alerts?status=&from=&to=` *(Nilsu)* | giriş yapmış herkes | `fn_can_access(…, 'alerts')` + denetim kaydı | 200, sayfalı | 400, 401, 404 | `AlertWebTest`, `AlertServiceTest` | W3 |
 | `GET /patients/{id}/alerts/{alertId}` *(Nilsu)* | giriş yapmış herkes | aynı | 200 | 400, 401, 404 | `AlertWebTest`, `AlertServiceTest` | W3 |
 | `PATCH /patients/{id}/alerts/{alertId}` *(Nilsu)* | giriş yapmış herkes | aynı; `ACKNOWLEDGED` / `RESOLVED` | 200 | 400, 401, 404, 409 | `AlertWebTest`, `AlertServiceTest` | W3 |
+| `GET /patients/{id}/recommendations` *(Nilsu)* | giriş yapmış herkes | hasta ya da bakım ekibindeki doktor (`isCareTeamClinician`); doktorun okuması audit'lenir | 200 | 400, 401, 404 | `RecommendationWebTest`, `RecommendationServiceTest`, `CareAccessIntegrationTest` | W |
+| `POST /patients/{id}/recommendations` *(Nilsu)* | `CLINICIAN` | hastanın bakım ekibinde (ACTIVE), veri izni gerekmez; kendine not yok | 201 | 400, 401, 403, 404 | `RecommendationWebTest`, `RecommendationServiceTest`, `CareAccessIntegrationTest` | W |
+| `POST /patients/{id}/recommendations/{rid}/read` *(Nilsu)* | `PATIENT` | yalnız kendi notu | 200 | 401, 403, 404 | `RecommendationWebTest`, `RecommendationServiceTest`, `CareAccessIntegrationTest` | W |
 | `GET /patients/{id}/reminders` *(Nilsu, 23 Kasım)* | giriş yapmış herkes | `fn_can_access(…, 'medications')` + denetim kaydı | 200 | 400, 401, 404 | `ReminderWebTest`, `ReminderServiceTest` | — |
 | `GET /patients/{id}/reminders/{reminderId}` *(Nilsu)* | giriş yapmış herkes | aynı | 200 | 400, 401, 404 | `ReminderWebTest`, `ReminderServiceTest` | — |
 | `POST /patients/{id}/reminders` *(Nilsu)* | `PATIENT` | yalnız kendi id'si; hasta başına ≤ 50 | 201 + `Location` | 400, 401, 403, 404, 409 | `ReminderWebTest`, `ReminderServiceTest` | — |
@@ -250,6 +255,25 @@ Her hücre üç bilgi taşır: **web testi / servis testi / Postman**. ✅ var, 
 Bu boşluk 3. günde kapatıldı (bkz. [B-3](#5-bulgular) ve [bölüm 9](#9-3-gün-sağlık-kayıtları-ve-uyarılar)).
 
 ---
+
+### 3.4 Klinik API (96 endpoint'e çıkış)
+
+Hepsi `/api/v1` altında. Okuma `reports` izni ister, yazma `clinical_write` ister (hasta, yöneten bakıcı ya da `reports` izinli doktor); erişim yoksa 404. `PUT` ve `DELETE` yalnızca kaydı girene açıktır (403).
+
+| Metot ve adres | Rol | Veri | Başarı | Hatalar | Testler | Postman |
+|---|---|---|---|---|---|---|
+| `GET /lab-test-types` | giriş yapmış herkes | katalog | 200 | 401 | `ClinicalWebTest` (`labTestTypesListedForAnyRole`) | Clinical |
+| `POST/GET/GET {id}/PUT/DELETE /patients/{id}/lab-results` (5) | hasta, bakıcı, doktor | `reports` / `clinical_write`; yazar kuralı | 201 / 200 / 204 | 400, 401, 403, 404 | `LabResultServiceTest`, `ClinicalApiIntegrationTest` | Clinical |
+| `.../vital-signs` (5) | aynı | aynı | aynı | aynı | `VitalSignServiceTest`, `ClinicalApiIntegrationTest` | Clinical |
+| `.../screenings` (5) | aynı | aynı | aynı | aynı | `ScreeningServiceTest`, `ClinicalApiIntegrationTest` | Clinical |
+| `.../clinical-events` (5) | aynı | aynı | aynı | aynı | `ClinicalEventServiceTest`, `ClinicalApiIntegrationTest` | Clinical |
+| `.../conditions` (5) | aynı | aynı | aynı | aynı | `ConditionServiceTest`, `ClinicalApiIntegrationTest` | Clinical |
+| `.../clinical-notes` (5) | okuma: hasta, bakıcı, doktor; `POST`/`PUT` yalnız doktor; `DELETE` doktor ve hasta | `reports` / `clinical_write`; yazar kuralı | 201 / 200 / 204 | 400, 401, 403, 404 | `ClinicalNoteServiceTest`, `ClinicalApiIntegrationTest` | Clinical |
+| `GET /patients/{id}/glucose-metrics`, `/latest-labs`, `/clinical-summary` (3) | giriş yapmış herkes | `reports` (`glucose-metrics` ayrıca `glucose`) | 200 | 401, 404 | `ClinicalWebTest`, `ClinicalApiIntegrationTest` | Clinical |
+| `GET /patients/{id}/treatment-plan` | giriş yapmış herkes | `reports` | 200 | 401, 404 | `TreatmentPlanServiceTest`, `ClinicalApiIntegrationTest` | Clinical |
+| `PUT /patients/{id}/treatment-plan` | `CLINICIAN` | `clinical_write`; aktif planı değiştirir | 200 | 400, 401, 403, 404 | `TreatmentPlanServiceTest`, `ClinicalApiIntegrationTest` | Clinical |
+
+Toplam: 1 + 30 + 3 + 2 = 36 yeni endpoint; `ProtectedRoutesTest` ve `AuthorizationMatrixTest` 96'ya güncellendi. Gerçek veritabanı testleri (`ClinicalApiIntegrationTest`): doktorun yazıp hastanın okuması, `reports` izni olmayan doktor için 404, yöneten olmayan bakıcı için 404, ilişkisi iptal edilen doktorun kaydını hastanın silebilmesi ama değiştirememesi, doktor okumalarının `VIEW_PATIENT_DATA` / `CLINICAL` olarak denetim kaydına yazılması.
 
 ## 4. Entegrasyon sözleşmeleri
 
@@ -650,7 +674,7 @@ Rol seviyesi `@PreAuthorize` ile korunur. Tablodaki ✓ yalnızca rol kontrolün
 | Kayıtlar: `POST`, `PUT`, `DELETE` (×4 tür) | ✓ (kendisi) | 403 | 403 | 403 |
 | `GET …/alerts`, `GET …/alerts/{id}`, `PATCH …/alerts/{id}` | ✓ (kendisi) | ✓ (`alerts` izni) | ✓ (`alerts` izni) | ✓ → 404 |
 | `POST /ai/parse`, `POST /ai/voice`, `POST /ai/food`, `POST /ai/food/nutrition`, `GET /ai/food/search`, `POST /patients/{id}/ai-entries` | ✓ (kendisi) | 403 | 403 | 403 |
-| `GET /care-team/patients`, `GET /care-team/alerts` | 403 | ✓ | ✓ | 403 |
+| `GET /care-team/patients`, `GET /care-team/patients/summary`, `GET /care-team/alerts` | 403 | ✓ | ✓ | 403 |
 | `GET /admin/users`, `PATCH /admin/users/{id}/status` | 403 | 403 | 403 | ✓ |
 
 Toplam 34 controller endpoint'i ve `/actuator/health`.
@@ -976,16 +1000,35 @@ Takım reposunun `main`'i (`b6d9063`, Nilsu'nun hatırlatıcıları ve fotoğraf
 
 Endpoint sayısı 56 → 58, test sayısı 483 → 506.
 
-## 19. Food Vision 3 haftalık plan: çoklu yemek, besin değerleri, onayla/düzenle (25 Kasım, Ayşenur)
+## 19. Final checklist (25 Kasım)
+
+Melih'in "Backend + Security Final Checklist"inin 8 maddesi sırayla yeniden kontrol edildi. Çoğu daha önce yapılmıştı (bkz. `SECURITY.md`, bölümler checklist sırasında). Bu turda eksik kalan kontroller yapıldı, iki hata bulunup düzeltildi.
+
+| # | Madde | Bulgu | Yapılan |
+|---|---|---|---|
+| 1 | AI entegrasyonu | `ai-backend-integration` hâlâ `31fbe70` (16. bölümde taşındı). Yeni `ai-final-integration` dalı (`03a7003`, `07c5387`) backend'i değiştirmiyor; `ai-service`'e Whisper ön yüklemesi ekliyor ama `certifi`'yi açığı olan sürüme geri indiriyor ve eski compose'u getiriyor | Whisper ön yüklemesi alındı (`scripts/download_whisper_model.py`, `Dockerfile`'da `ARG WHISPER_MODEL_SIZE`, `av==18.1.0` sabitlendi); `certifi` ve compose alınmadı (S-N). Ayşen için 16. bölümdeki not (1) kapandı |
+| 1 | AI erişilemezse | **Hata:** bağlantıyı kabul edip cevap vermeyen (takılan) AI servisi `503` yerine `502 "invalid response"` alıyordu. Spring, cevap başlığı okunurken oluşan zaman aşımını `ResourceAccessException` değil genel `RestClientException` olarak bildiriyor. Aynısı `food-vision` istemcisinde | `NetworkFailure`: hata zincirinde `SocketTimeoutException` / `SocketException` varsa `503`. `AiClientTest` ve `FoodVisionClientTest`'e gerçek soketle takılı servis testi |
+| 2–3 | RBAC, paylaşım, geri alma | Kurallar doğru. Eksik olan, bütün akışın HTTP üzerinden ve AI uçlarıyla birlikte tek testte denenmesiydi | `SharingLifecycleIntegrationTest` (gerçek PostgreSQL, gerçek güvenlik zinciri, yalnız FastAPI istemcisi mock): paylaşmadan önce, bekleyen davet, kabul, izin kapatma/açma, geri alma; her adım aynı token'la bir sonraki istekte geçerli |
+| 4 | Denetim kaydı | **Hata:** öğün/aktivite izni olmayan bir doktor bir AI analizini her açtığında `MEAL_LOGS` ve `ACTIVITY_LOGS` için "reddedilen okuma" yazılıyordu. Doktor bu verileri istemedi; hasta erişim geçmişinde olmayan denemeler görüyordu (5 analiz × 2 = her turda 10 sahte satır) | `HealthDataAccess.includeIfAllowed`: dışarıda bırakılan kısım satır yazmaz, eklenen kısım izinli okuma olarak yazılır. `AiServiceTest`'teki eski beklenti değişti, `HealthDataAccessTest`'e 2 test |
+| 5 | Doğrulama, hatalar | JWT (geçersiz, süresi dolmuş, imzasız, başka anahtar), rol, yetkisiz `patientId`, beklenmeyen hata zaten testliydi. `null` zorunlu alan yalnız Postman ve taramadaydı | `StrictJsonWebTest`: `null`/eksik zorunlu alan, JSON nesnesi olmayan gövde (`null`, boş, dizi, metin, yarım JSON), e-postasız davet → `400` |
+| 6 | OWASP, gizli bilgiler | Bütün dalların geçmişi yeniden tarandı: gerçek anahtar yok. `JWT_SECRET` varsayılansız. Varsayılan kapalı (`anyRequest().authenticated()`), actuator yalnız `health`, Swagger kapalı | Değişiklik gerekmedi |
+| 7 | Regresyon | — | `mvn test` **520/520** (14 yeni); Postman **491 istek, 752/752**; tarama **6409, 0 bulgu**; `fn_can_access` **58**; tam yığın **36/36** (`SECURITY.md` bölüm 10) |
+| 8 | Birleştirmeye hazırlık | `melih` → `origin/main` çakışmasız (`main`'de yalnız Nilsu'nun frontend commit'i `d38adcb`) | Bu doküman, `SECURITY.md` ve README güncellendi |
+
+**Kalan:** Takım reposunda açık PR #6 (`feature/food-vision`, Ayşenur) backend'e yeni endpoint'ler ve migration ekliyor; bu turda incelenmedi (S-O). `ai-final-integration` olduğu gibi birleştirilmemeli (S-N).
+
+Test sayısı 506 → 520. Endpoint sayısı değişmedi (58).
+
+## 20. Food Vision 3 haftalık plan: çoklu yemek, besin değerleri, onayla/düzenle (25 Kasım, Ayşenur)
 
 `feature/food-vision` dalı. Bölüm 17'deki "Ayşenur için" maddeleri ve planın eksikleri.
 
 | Hafta | Ne eklendi |
 |---|---|
 | 1 | **Çoklu yemek:** servis YOLO ile tabaktaki yemek bölgelerini bulur, her birini ResNet50 ile sınıflandırır (`items`, `multiple_foods`). Üç yemekli test tabağında bütün fotoğraf "pizza %52" derken bölgeler hamburger %99.99, pizza %99.5, spaghetti bolognese %71 buldu. Servisin ilk testleri (pytest, 18 test, sahte model ve sahte YOLO) |
-| 2 | **Besin değerleri:** V12 ile protein ve yağ (125 yemek) ve Türk yemeklerinin kalori, karbonhidrat, porsiyonu (kaba tahmin, `is_verified = false`). Cevapta porsiyon başına dört değer ve `portionOptions` (küçük / orta / büyük) |
+| 2 | **Besin değerleri:** V13 ile (dalda V12 idi, takım `main`'inde V13'e çevrildi) protein ve yağ (125 yemek) ve Türk yemeklerinin kalori, karbonhidrat, porsiyonu (kaba tahmin, `is_verified = false`). Cevapta porsiyon başına dört değer ve `portionOptions` (küçük / orta / büyük) |
 | 3 | **Onayla / düzenle:** `POST /ai/food/nutrition` (seçilen yemek ve miktarlar → değerler ve toplam; bilinmeyen değer 0 sayılmaz), `GET /ai/food/search` ("yanlış yemek mi?"). Flutter: tabakta her yemek için işaret kutusu, isim düzeltme ve porsiyon seçimi; tek yemekte porsiyon seçimi; karbonhidrat tahmini seçilen porsiyonların toplamı, `aiConfidence` onaylanan yemeklerin en düşüğü |
 
 Kapanan bulgular: **F-2** (`/upload-image` diske yazıyordu: kaldırıldı), **F-4** (`/predict-food` `async def` içinde senkron model: artık thread pool'da, YOLO bir kilitle), **F-6** (`requirements.txt` sürümleri sabit), "servisin testi yok". Ek olarak servis 50 MP üstü fotoğrafı açmadan reddeder (Pillow 1×–2× sınır arasında yalnız uyarıyordu) ve Docker `HEALTHCHECK` var.
 
-**Birleştirme notu:** `main` (Melih'in V11'i `auth_sessions` ve `/auth/refresh`, `/auth/logout`) bu dala birleştirildi (25 Kasım). Flyway sırası V11 → V12. İki dal `ProtectedRoutesTest.ENDPOINT_COUNT`'u ayrı ayrı 58 yapmıştı; Git aynı değişikliği çakışmasız aldığı halde birleşmiş kodda 60 endpoint vardı ve test kırılıyordu. Sayı 60 yapıldı.
+**Birleştirme notu:** `main` (Melih'in V11'i `auth_sessions` ve `/auth/refresh`, `/auth/logout`) bu dala birleştirildi (25 Kasım). Flyway sırası V11 → V12 (bu dalda; takım `main`'inde migration V13 oldu, klinik takip migration'ları da V14–V16). İki dal `ProtectedRoutesTest.ENDPOINT_COUNT`'u ayrı ayrı 58 yapmıştı; Git aynı değişikliği çakışmasız aldığı halde birleşmiş kodda 60 endpoint vardı ve test kırılıyordu. Sayı 60 yapıldı.

@@ -1,6 +1,6 @@
 # DiaMate — Production Kurulumu
 
-Bu rehber DiaMate'i gerçek bir alan adıyla, internete açık bir Linux sunucuya kurar: Nginx (HTTPS, Let's Encrypt sertifikası), Spring Boot backend, PostgreSQL ve iki AI servisi, hepsi Docker Compose ile. Geliştirme kurulumu (yerel sertifika, `localhost:8443`) için repo kökündeki `docker-compose.yml` başındaki açıklamaya ve `backend/docs/DEVELOPER_GUIDE.md`'ye bakın.
+Bu rehber DiaMate'i gerçek bir alan adıyla, internete açık bir Linux sunucuya kurar: Nginx (HTTPS, Let's Encrypt sertifikası), Spring Boot backend, PostgreSQL, iki AI servisi ve doktor & admin web paneli, hepsi Docker Compose ile. Geliştirme kurulumu (yerel sertifika, `localhost:8443`) için repo kökündeki `docker-compose.yml` başındaki açıklamaya ve `backend/docs/DEVELOPER_GUIDE.md`'ye bakın.
 
 Sorumlular: **Melih** (backend, güvenlik, compose), **Ayşen** (sunucu, AI servisi), **Ayşenur** (food-vision modeli).
 
@@ -59,6 +59,7 @@ cp .env.example .env && chmod 600 .env
 | `JWT_EXPIRATION` | `15m` |
 | `JWT_REFRESH_EXPIRATION` | `30d` |
 | `API_DOCS_ENABLED` | `false` (prod compose bunu zaten zorlar) |
+| `DIAMATE_ADMIN_EMAIL`, `DIAMATE_ADMIN_PASSWORD` | İlk admin (web paneli, doktor hesaplarını açar). Boş veritabanında backend ilk açılışta oluşturur; admin varken hiçbir şey yapmaz. Şifre: `openssl rand -base64 18`. İlk girişten sonra `.env`'den silinebilir |
 | `AUTH_RATE_LIMIT`, `AUTH_RATE_BURST` | `10r/m`, `5` |
 | `WHISPER_MODEL_SIZE` | `base` (4 GB RAM'de `tiny`) |
 
@@ -91,7 +92,10 @@ curl -sI http://api.diamate.example/api/v1/health | head -1          # 308 (HTTP
 curl -s https://api.diamate.example/api/v1/health                   # {"status":"UP",...}
 curl -s https://api.diamate.example/actuator/health                 # {"status":"UP",...} (veritabanı dahil)
 curl -sI https://api.diamate.example/swagger-ui.html | head -1       # 404 (Swagger production'da kapalı)
+curl -sI https://api.diamate.example/panel/ | head -1                # 200 (doktor & admin web paneli)
 ```
+
+- **Web paneli:** `https://api.diamate.example/panel/`. İlk admin `.env`'deki `DIAMATE_ADMIN_EMAIL` / `DIAMATE_ADMIN_PASSWORD` ile girer ve doktor hesaplarını oradan açar. Panel API'yi aynı adresten çağırır; ayrı bir alan adı ya da CORS ayarı gerekmez.
 
 - **TLS notu:** https://www.ssllabs.com/ssltest/ ile alan adını test edin; beklenen **A** (TLS 1.2/1.3, HSTS).
 - **Mobil uygulama:** `ApiConfig.baseUrl` → `https://api.diamate.example`. Gerçek sertifika olduğu için telefona CA yüklemek gerekmez.

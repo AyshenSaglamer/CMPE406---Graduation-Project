@@ -118,7 +118,8 @@ Graduate Project/
    │  ├─ 08_reference_seed.sql    food_catalog (101 yiyecek)
    │  ├─ 09_demo_seed.sql         demo hesap ve veriler (atlanabilir)
    │  ├─ 10_grants.sql            rol yetkileri
-   │  └─ 11_verify.sql            kurulum sonrası kontroller
+   │  ├─ 11_verify.sql            kurulum sonrası kontroller
+   │  └─ 12_demo_clinical_seed.sql  demo klinik veriler: backend Flyway migrasyonlarını (V14) uyguladıktan SONRA `psql -f` ile çalıştırın (run_all'a dahil değil, atlanabilir)
    ├─ data/                       timeline.csv, sources.csv (yalnızca .db içinde bulunan iki tablonun CSV'si)
    ├─ docs/                       DATA_DICTIONARY.md, ERD.md, DEMO_ACCOUNTS.md, BACKEND_NOTES.md
    └─ tools/                      generate_research_sql.py, export_pg_csv.py, gen_column_comments.py, dump_catalog.sql, make_docs.py, smoke_test.sql

@@ -75,6 +75,9 @@ public class FoodVisionClient {
         } catch (RestClientResponseException e) {
             throw translate(e);
         } catch (RestClientException e) {
+            if (NetworkFailure.causedBy(e)) {
+                throw FoodVisionException.unavailable(e); // e.g. a read timeout while the response headers were read
+            }
             throw FoodVisionException.badResponse(e);
         }
         if (!isValid(result)) {

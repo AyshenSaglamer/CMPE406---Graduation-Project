@@ -596,6 +596,70 @@
     {
       "key": "sessionTabletAccess",
       "value": ""
+    },
+    {
+      "key": "clnEmail",
+      "value": ""
+    },
+    {
+      "key": "clnToken",
+      "value": ""
+    },
+    {
+      "key": "clnPatientId",
+      "value": ""
+    },
+    {
+      "key": "clnDrToken",
+      "value": ""
+    },
+    {
+      "key": "clnRelId",
+      "value": ""
+    },
+    {
+      "key": "clnHourAgo",
+      "value": ""
+    },
+    {
+      "key": "clnTwoDaysAgo",
+      "value": ""
+    },
+    {
+      "key": "clnYesterday",
+      "value": ""
+    },
+    {
+      "key": "clnToday",
+      "value": ""
+    },
+    {
+      "key": "clnLabId",
+      "value": ""
+    },
+    {
+      "key": "clnDrLabId",
+      "value": ""
+    },
+    {
+      "key": "clnVitalId",
+      "value": ""
+    },
+    {
+      "key": "clnScreeningId",
+      "value": ""
+    },
+    {
+      "key": "clnEventId",
+      "value": ""
+    },
+    {
+      "key": "clnConditionId",
+      "value": ""
+    },
+    {
+      "key": "clnNoteId",
+      "value": ""
     }
   ],
   "item": [
@@ -1267,8 +1331,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Lists accounts', () => pm.expect(pm.response.json().length).to.be.above(10));",
-                  "pm.test('No birth date / gender / password in admin view', () => pm.response.json().forEach(u => pm.expect(u).to.not.have.any.keys('dateOfBirth', 'gender', 'passwordHash')));"
+                  "pm.test('Lists accounts as a page', () => { const page = pm.response.json(); pm.expect(page.totalElements).to.be.above(10); pm.expect(page.items.length).to.be.above(10); });",
+                  "pm.test('No birth date / gender / password in admin view', () => pm.response.json().items.forEach(u => pm.expect(u).to.not.have.any.keys('dateOfBirth', 'gender', 'passwordHash')));"
                 ]
               }
             }
@@ -1661,6 +1725,296 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Status code is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Admin panel (December)",
+      "item": [
+        {
+          "name": "Admin system status: GET /admin/system -> 200",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/admin/system",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Every role is counted', () => pm.expect(pm.response.json().users.byRole.map(r => r.role)).to.eql(['PATIENT', 'CLINICIAN', 'CAREGIVER', 'ADMIN']));",
+                  "pm.test('Backend and database are UP', () => { const s = pm.response.json().services; pm.expect(s[0]).to.include({name: 'backend', status: 'UP'}); pm.expect(s[1]).to.include({name: 'database', status: 'UP'}); });",
+                  "pm.test('AI and food vision are reported', () => pm.expect(pm.response.json().services.map(s => s.name)).to.include.members(['ai-service', 'food-vision']));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin adds a food -> 201, unverified",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/admin/foods",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"{{foodName}}\",\n  \"displayName\": \"Postman dish\",\n  \"kcalPer100g\": 150.0,\n  \"carbsGPer100g\": 20.0,\n  \"defaultServingG\": 200\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('foodName', 'pm_food_' + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Starts unverified, source admin', () => { const f = pm.response.json(); pm.expect(f.verified).to.eql(false); pm.expect(f.nutritionSource).to.eql('admin'); });",
+                  "pm.collectionVariables.set('foodId', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin adds a taken name (pizza) -> 409",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/admin/foods",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"pizza\",\n  \"displayName\": \"Pizza\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin verifies the food -> 200",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/admin/foods/{{foodId}}/verification",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"verified\": true\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Verified', () => pm.expect(pm.response.json().verified).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin changes the carbs -> 200, verified cleared",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/admin/foods/{{foodId}}",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"displayName\": \"Postman dish\",\n  \"kcalPer100g\": 150.0,\n  \"carbsGPer100g\": 22.0,\n  \"defaultServingG\": 200\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('A new value needs a new check', () => pm.expect(pm.response.json().verified).to.eql(false));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin finds it: GET /admin/foods?q= -> 200",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/admin/foods?q={{foodName}}",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Exactly the new food', () => { const page = pm.response.json(); pm.expect(page.totalElements).to.eql(1); pm.expect(page.items[0].id).to.eql(pm.collectionVariables.get('foodId')); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Doctor calls /admin/foods -> 403",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/admin/foods",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{endoToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Doctor calls /admin/system -> 403",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/admin/system",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{endoToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 403', () => pm.response.to.have.status(403));"
                 ]
               }
             }
@@ -3996,7 +4350,7 @@
       "description": "Registration, login and session restore exactly as the Flutter app does them, plus the ways a token must NOT be accepted. Registers its own doctor account.",
       "item": [
         {
-          "name": "Register a doctor as the app sends it (role CLINICIAN) -> 201",
+          "name": "Register a doctor in the app (role CLINICIAN) -> 400 (an admin opens doctors)",
           "request": {
             "method": "POST",
             "url": "{{baseUrl}}/auth/register",
@@ -4026,11 +4380,52 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
+                  "pm.test('Status code is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Says an admin creates doctors', () => pm.expect(pm.response.json().detail).to.eql('CLINICIAN accounts are created by an administrator'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin opens the doctor: POST /admin/clinicians -> 201",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/admin/clinicians",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"Ayse Nur\",\n  \"lastName\": \"O'Brien\",\n  \"email\": \"{{w2d2Email}}\",\n  \"password\": \"{{testPassword}}\"\n}"
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
                   "pm.test('Status code is 201', () => pm.response.to.have.status(201));",
-                  "pm.test('Exactly the fields the app reads (AppUser), no password', () => {",
+                  "pm.test('The admin view of the new account, no password', () => {",
                   "  const u = pm.response.json();",
-                  "  pm.expect(u).to.have.all.keys('id', 'firstName', 'lastName', 'email', 'role');",
                   "  pm.expect(u.role).to.eql('CLINICIAN');",
+                  "  pm.expect(u.active).to.eql(true);",
+                  "  pm.expect(u).to.not.have.any.keys('password', 'passwordHash', 'dateOfBirth', 'gender');",
+                  "  pm.expect(pm.response.headers.get('Location')).to.include('/api/v1/admin/users/' + u.id);",
                   "});",
                   "pm.collectionVariables.set('w2d2DoctorId', pm.response.json().id);"
                 ]
@@ -4068,10 +4463,10 @@
           ]
         },
         {
-          "name": "Register the same email in UPPER case -> 409",
+          "name": "Admin opens the same email in UPPER case -> 409",
           "request": {
             "method": "POST",
-            "url": "{{baseUrl}}/auth/register",
+            "url": "{{baseUrl}}/admin/clinicians",
             "header": [
               {
                 "key": "Content-Type",
@@ -4080,7 +4475,17 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"firstName\": \"Ayse Nur\",\n  \"lastName\": \"O'Brien\",\n  \"email\": \"{{w2d2EmailUpper}}\",\n  \"password\": \"{{testPassword}}\",\n  \"role\": \"CLINICIAN\",\n  \"dateOfBirth\": \"1985-04-12\",\n  \"gender\": \"FEMALE\"\n}"
+              "raw": "{\n  \"firstName\": \"Ayse Nur\",\n  \"lastName\": \"O'Brien\",\n  \"email\": \"{{w2d2EmailUpper}}\",\n  \"password\": \"{{testPassword}}\"\n}"
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
             }
           },
           "event": [
@@ -4100,6 +4505,40 @@
                 "exec": [
                   "pm.test('Status code is 409', () => pm.response.to.have.status(409));",
                   "pm.test('Problem detail message', () => pm.expect(pm.response.json().detail).to.eql('Email is already registered'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin finds the new doctor: GET /admin/users?q=&role=CLINICIAN -> 200",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/admin/users?q={{w2d2Email}}&role=CLINICIAN&active=true",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Exactly the new doctor', () => {",
+                  "  const page = pm.response.json();",
+                  "  pm.expect(page.totalElements).to.eql(1);",
+                  "  pm.expect(page.items[0].id).to.eql(pm.collectionVariables.get('w2d2DoctorId'));",
+                  "});"
                 ]
               }
             }
@@ -17303,6 +17742,1659 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Status code is 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Clinical",
+      "item": [
+        {
+          "name": "Register new PATIENT for this folder",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/auth/register",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"firstName\": \"Cem\", \"lastName\": \"Klinik\", \"email\": \"{{clnEmail}}\", \"password\": \"{{testPassword}}\", \"role\": \"PATIENT\", \"dateOfBirth\": \"1990-06-06\", \"gender\": \"MALE\"}"
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('clnEmail', 'cln.' + Date.now() + '@diamate.test');",
+                  "const now = Date.now();",
+                  "pm.collectionVariables.set('clnHourAgo', new Date(now - 3600000).toISOString());",
+                  "pm.collectionVariables.set('clnTwoDaysAgo', new Date(now - 172800000).toISOString());",
+                  "pm.collectionVariables.set('clnYesterday', new Date(now - 86400000).toISOString().slice(0, 10));",
+                  "pm.collectionVariables.set('clnToday', new Date(now).toISOString().slice(0, 10));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login new PATIENT",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/auth/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\": \"{{clnEmail}}\", \"password\": \"{{testPassword}}\"}"
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('clnToken', pm.response.json().accessToken);",
+                  "pm.collectionVariables.set('clnPatientId', pm.response.json().user.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login CLINICIAN (dr.diabetes)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/auth/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\": \"{{diabetesEmail}}\", \"password\": \"{{demoPassword}}\"}"
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('clnDrToken', pm.response.json().accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Patient invites the doctor (reports on) -> 201",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/care-relationships",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"memberEmail\": \"{{diabetesEmail}}\", \"canViewReports\": true}"
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clnToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('clnRelId', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Doctor accepts -> 200",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/care-relationships/{{clnRelId}}/accept",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clnDrToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /lab-test-types (catalogue)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/lab-test-types",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clnToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Catalogue has HBA1C', () => pm.expect(pm.response.json().map(t => t.code || t.testType)).to.include('HBA1C'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create lab result -> 201",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/patients/{{clnPatientId}}/lab-results",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"testType\": \"HBA1C\", \"value\": 7.4, \"unit\": \"%\", \"takenAt\": \"{{clnHourAgo}}\", \"notes\": \"fasting\"}"
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clnToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('clnLabId', pm.response.json().id);",
+                  "pm.test('Server sets source', () => pm.expect(pm.response.json().source).to.eql('PATIENT'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List lab result -> 200 (last 365 days by default)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/patients/{{clnPatientId}}/lab-results?testType=HBA1C",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clnToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Created record is listed', () => pm.expect(pm.response.json().items.map(x => x.id)).to.include(Number(pm.collectionVariables.get('clnLabId'))));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get one lab result -> 200",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/patients/{{clnPatientId}}/lab-results/{{clnLabId}}",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clnToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update lab result -> 200",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/patients/{{clnPatientId}}/lab-results/{{clnLabId}}",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"testType\": \"HBA1C\", \"value\": 7.1, \"unit\": \"%\", \"takenAt\": \"{{clnHourAgo}}\", \"notes\": \"corrected\"}"
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clnToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Doctor adds an LDL result -> 201, source CLINICIAN",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/patients/{{clnPatientId}}/lab-results",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"testType\": \"LDL\", \"value\": 110, \"unit\": \"mg/dL\", \"takenAt\": \"{{clnHourAgo}}\"}"
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clnDrToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('clnDrLabId', pm.response.json().id);",
+                  "pm.test('source is CLINICIAN', () => pm.expect(pm.response.json().source).to.eql('CLINICIAN'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Patient cannot update the doctor's result -> 403",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/patients/{{clnPatientId}}/lab-results/{{clnDrLabId}}",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"testType\": \"LDL\", \"value\": 90, \"unit\": \"mg/dL\", \"takenAt\": \"{{clnHourAgo}}\"}"
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clnToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 403', () => pm.response.to.have.status(403));",
+                  "pm.test('Ownership message', () => pm.expect(pm.response.json().detail).to.eql('Only the person who entered this record can change it'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create vital sign -> 201",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/patients/{{clnPatientId}}/vital-signs",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"measuredAt\": \"{{clnHourAgo}}\", \"systolicMmhg\": 128, \"diastolicMmhg\": 82, \"heartRateBpm\": 70, \"weightKg\": 72.5}"
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clnToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('clnVitalId', pm.response.json().id);",
+                  "pm.test('Server sets source', () => pm.expect(pm.response.json().source).to.eql('PATIENT'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List vital sign -> 200 (last 365 days by default)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/patients/{{clnPatientId}}/vital-signs",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clnToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Created record is listed', () => pm.expect(pm.response.json().items.map(x => x.id)).to.include(Number(pm.collectionVariables.get('clnVitalId'))));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get one vital sign -> 200",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/patients/{{clnPatientId}}/vital-signs/{{clnVitalId}}",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clnToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update vital sign -> 200",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/patients/{{clnPatientId}}/vital-signs/{{clnVitalId}}",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"measuredAt\": \"{{clnHourAgo}}\", \"systolicMmhg\": 120, \"diastolicMmhg\": 80, \"heartRateBpm\": 68, \"weightKg\": 72.0}"
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clnToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create screening -> 201",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/patients/{{clnPatientId}}/screenings",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"screeningType\": \"FOOT_EXAM\", \"performedOn\": \"{{clnYesterday}}\", \"result\": \"NORMAL\"}"
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clnToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('clnScreeningId', pm.response.json().id);",
+                  "pm.test('Server sets source', () => pm.expect(pm.response.json().source).to.eql('PATIENT'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List screening -> 200 (last 365 days by default)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/patients/{{clnPatientId}}/screenings?screeningType=FOOT_EXAM",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clnToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Created record is listed', () => pm.expect(pm.response.json().items.map(x => x.id)).to.include(Number(pm.collectionVariables.get('clnScreeningId'))));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get one screening -> 200",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/patients/{{clnPatientId}}/screenings/{{clnScreeningId}}",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clnToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update screening -> 200",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/patients/{{clnPatientId}}/screenings/{{clnScreeningId}}",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"screeningType\": \"FOOT_EXAM\", \"performedOn\": \"{{clnYesterday}}\", \"result\": \"NEEDS_FOLLOW_UP\", \"findings\": \"callus\"}"
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clnToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create clinical event -> 201",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/patients/{{clnPatientId}}/clinical-events",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"eventType\": \"ER_VISIT\", \"occurredAt\": \"{{clnTwoDaysAgo}}\", \"requiredAssistance\": false, \"hospitalName\": \"City Hospital\"}"
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clnToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('clnEventId', pm.response.json().id);",
+                  "pm.test('Server sets source', () => pm.expect(pm.response.json().source).to.eql('PATIENT'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List clinical event -> 200 (last 365 days by default)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/patients/{{clnPatientId}}/clinical-events",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clnToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Created record is listed', () => pm.expect(pm.response.json().items.map(x => x.id)).to.include(Number(pm.collectionVariables.get('clnEventId'))));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get one clinical event -> 200",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/patients/{{clnPatientId}}/clinical-events/{{clnEventId}}",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clnToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update clinical event -> 200",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/patients/{{clnPatientId}}/clinical-events/{{clnEventId}}",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"eventType\": \"ER_VISIT\", \"occurredAt\": \"{{clnTwoDaysAgo}}\", \"requiredAssistance\": false, \"hospitalName\": \"Other Hospital\"}"
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clnToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create condition -> 201",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/patients/{{clnPatientId}}/conditions",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"kind\": \"COMORBIDITY\", \"name\": \"Hypertension\"}"
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clnToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('clnConditionId', pm.response.json().id);",
+                  "pm.test('Server sets source', () => pm.expect(pm.response.json().source).to.eql('PATIENT'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List condition -> 200 (filtered by status, no date window)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/patients/{{clnPatientId}}/conditions?status=ACTIVE",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clnToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Created record is listed', () => pm.expect(pm.response.json().items.map(x => x.id)).to.include(Number(pm.collectionVariables.get('clnConditionId'))));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get one condition -> 200",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/patients/{{clnPatientId}}/conditions/{{clnConditionId}}",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clnToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update condition -> 200",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/patients/{{clnPatientId}}/conditions/{{clnConditionId}}",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"kind\": \"COMORBIDITY\", \"name\": \"Hypertension\", \"status\": \"RESOLVED\"}"
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clnToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Patient cannot write a clinical note -> 403",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/patients/{{clnPatientId}}/clinical-notes",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"visitDate\": \"{{clnYesterday}}\", \"noteType\": \"IN_PERSON\", \"note\": \"Review in 3 months\"}"
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clnToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Doctor creates a clinical note -> 201",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/patients/{{clnPatientId}}/clinical-notes",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"visitDate\": \"{{clnYesterday}}\", \"noteType\": \"IN_PERSON\", \"note\": \"Review in 3 months\"}"
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clnDrToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('clnNoteId', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List clinical notes -> 200",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/patients/{{clnPatientId}}/clinical-notes",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clnToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get one clinical note -> 200",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/patients/{{clnPatientId}}/clinical-notes/{{clnNoteId}}",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clnToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Doctor updates the note -> 200",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/patients/{{clnPatientId}}/clinical-notes/{{clnNoteId}}",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"visitDate\": \"{{clnYesterday}}\", \"noteType\": \"IN_PERSON\", \"note\": \"Updated\"}"
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clnDrToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET glucose-metrics -> 200",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/patients/{{clnPatientId}}/glucose-metrics",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clnToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('readings is a number', () => pm.expect(pm.response.json().readings).to.be.a('number'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET latest-labs -> 200",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/patients/{{clnPatientId}}/latest-labs",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clnToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET clinical-summary -> 200",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/patients/{{clnPatientId}}/clinical-summary",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clnToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET treatment-plan before any -> 404",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/patients/{{clnPatientId}}/treatment-plan",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clnToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Doctor PUT treatment-plan -> 200",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/patients/{{clnPatientId}}/treatment-plan",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"targetGlucoseMin\": 80, \"targetGlucoseMax\": 130, \"targetHba1cPct\": 7.0, \"notes\": \"first plan\"}"
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clnDrToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET treatment-plan -> 200",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/patients/{{clnPatientId}}/treatment-plan",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clnToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Doctor reads lab results (reports on) -> 200",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/patients/{{clnPatientId}}/lab-results",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clnDrToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete lab result -> 204",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/patients/{{clnPatientId}}/lab-results/{{clnLabId}}",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clnToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete vital sign -> 204",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/patients/{{clnPatientId}}/vital-signs/{{clnVitalId}}",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clnToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete screening -> 204",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/patients/{{clnPatientId}}/screenings/{{clnScreeningId}}",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clnToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete clinical event -> 204",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/patients/{{clnPatientId}}/clinical-events/{{clnEventId}}",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clnToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete condition -> 204",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/patients/{{clnPatientId}}/conditions/{{clnConditionId}}",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clnToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Doctor deletes the note -> 204",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/patients/{{clnPatientId}}/clinical-notes/{{clnNoteId}}",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clnDrToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Deleted lab result is gone -> 404",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/patients/{{clnPatientId}}/lab-results/{{clnLabId}}",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clnToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Patient revokes the doctor -> 204",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/care-relationships/{{clnRelId}}",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clnToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Revoked doctor can no longer read -> 404",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/patients/{{clnPatientId}}/lab-results",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clnDrToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Patient deletes the revoked doctor's LDL result -> 204",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/patients/{{clnPatientId}}/lab-results/{{clnDrLabId}}",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clnToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 204', () => pm.response.to.have.status(204));"
                 ]
               }
             }

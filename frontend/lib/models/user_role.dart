@@ -2,6 +2,8 @@ enum UserRole {
   patient,
   caregiver,
   doctor,
+  // Web panel only: an admin manages accounts (and creates the doctors).
+  admin,
 }
 
 extension UserRoleApi on UserRole {
@@ -15,6 +17,9 @@ extension UserRoleApi on UserRole {
 
       case UserRole.doctor:
         return 'CLINICIAN';
+
+      case UserRole.admin:
+        return 'ADMIN';
     }
   }
 
@@ -29,8 +34,15 @@ extension UserRoleApi on UserRole {
       case 'CLINICIAN':
         return UserRole.doctor;
 
+      case 'ADMIN':
+        return UserRole.admin;
+
       default:
         return null;
     }
   }
+
+  /// Doctors and admins sign in on the web panel; patients and caregivers
+  /// use the mobile app.
+  bool get usesWebPanel => this == UserRole.doctor || this == UserRole.admin;
 }
