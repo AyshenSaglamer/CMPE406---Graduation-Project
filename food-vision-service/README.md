@@ -5,6 +5,7 @@ Yemek fotoğrafından yemeği (ve tabakta birden fazla yemek varsa her birini) t
 | Model | Ne yapar |
 |---|---|
 | ResNet50 (`models/best_resnet50_foodvision.pth`, sürüm 2) | Food-101 + 24 Türk yemeği, 125 sınıf. Test: top-1 %83.2, top-3 %93.7 (`reports/foodvision_test_results.json`) |
+| Kapı modeli (`models/food_gate_mobilenetv3.pth`, isteğe bağlı) | Yalnız "yemek mi, değil mi?" sorusunu cevaplar (`is_food`). Yoksa basit kural kullanılır. Eğitim: `training/train_food_gate.py` |
 | YOLO (`yolo26n.pt`, COCO) | Tabaktaki yemek bölgelerini bulur (kase, pizza, sandviç, kek, meyve, ...). Her bölge kırpılır ve aynı ResNet50 ile sınıflandırılır |
 
 Yalnız backend çağırır: uygulama → `POST /api/v1/ai/food` (backend, besin değerleri ve porsiyonlar `food_catalog`'dan)
@@ -17,13 +18,14 @@ Yalnız backend çağırır: uygulama → `POST /api/v1/ai/food` (backend, besin
 |---|---|
 | `GET /api/health` | Model yüklüyse 200 (`classes: 125`, `multi_food`, `model_version`, `contract_version`), değilse 503 |
 | `POST /predict-food` | multipart alan `file`: JPG/PNG/WEBP, ≤ 5 MB, ≤ 50 MP |
+| `POST /prepare-photo` | Aynı yükleme; albümde saklanacak fotoğraf (EXIF / GPS silinmiş, dik, ≤ 1600 px) ve 320 px önizleme, base64 JPEG |
 
-`/predict-food` cevabı (alanların tamamı ve kuralları: [CONTRACT.md](CONTRACT.md), sürüm 1.1):
+`/predict-food` cevabı (alanların tamamı ve kuralları: [CONTRACT.md](CONTRACT.md), sürüm 1.2):
 
 ```json
 {
-  "success": true, "contract_version": "1.1", "model": "ResNet50", "model_version": "resnet50-3bc8900d",
-  "is_food": true, "food_score": 0.5207,
+  "success": true, "contract_version": "1.2", "model": "ResNet50", "model_version": "resnet50-3bc8900d",
+  "is_food": true, "food_score": 0.5207, "confidence_level": "medium",
   "quality": {"ok": true, "issues": [], "brightness": 0.612, "blur_score": 702.4},
   "predicted_food": "pizza", "confidence": 0.5207,
   "top_predictions": [{"food": "pizza", "confidence": 0.5207}, ...],
@@ -47,6 +49,7 @@ Yalnız backend çağırır: uygulama → `POST /api/v1/ai/food` (backend, besin
 - `is_food`, `food_score`: fotoğrafta yemek var mı. Şimdilik kural: YOLO yemek bölgesi buldu ya da en iyi tahmin
   ≥ 0.30.
 - `quality`: parlaklık (< 0.15 `too_dark`, > 0.92 `too_bright`) ve bulanıklık (Laplacian varyansı < 40 `blurry`).
+- `confidence_level`: `high` (≥ 0.80) / `medium` / `low` (< 0.50); uygulama akışı ve porsiyon CONTRACT.md'de.
 - `model_version`: ağırlık dosyasının SHA-256'sından (`resnet50-` + ilk 8 karakter).
 
 Kötü ya da yemek olmayan fotoğraf **hata değildir**: 200 döner, `is_food: false` ya da `quality.ok: false` ile
@@ -65,6 +68,8 @@ YOLO yüklenemezse ya da hata verirse servis çalışmaya devam eder, `items` bo
 | `FOOD_VISION_MODEL_DIR` | `models/` | `food_classes.json` ve `.pth` burada |
 | `FOOD_VISION_DETECTOR` | `models/yolo26n.pt` (Docker'da `/opt/yolo/yolo26n.pt`) | YOLO ağırlıkları; yoksa çoklu tanıma kapalı |
 | `FOOD_VISION_MULTI_FOOD` | `true` | `false` ile çoklu tanıma kapatılır |
+| `FOOD_VISION_GATE` | `models/food_gate_mobilenetv3.pth` | Yemek / yemek değil kapı modeli; yoksa kural |
+| `FOOD_VISION_GATE_THRESHOLD` | `0.5` | Kapı modelinin eşiği (eğitim betiğinin eşik tablosundan seçilir) |
 
 ## Ağırlık dosyası (Git'te yok)
 
@@ -118,3 +123,18 @@ curl -F "file=@yemek.jpg;type=image/jpeg" localhost:8001/predict-food
 
 Docker Compose'da servis `food-vision` adıyla, yalnız iç ağda (`expose: 8001`) çalışır:
 `docker compose up -d --build`, sonra `docker compose ps` ile `food-vision`'ın **healthy** olduğu görülür.
+
+## Uçtan uca kontrol (gerçek servis, gerçek fotoğraflar)
+
+```bash
+uvicorn app:app --port 8001
+python tools/e2e_check.py --url http://localhost:8001 --photos "<yemek fotoğrafları>" --non-food "<başka fotoğraflar>"
+```
+
+Her yemek fotoğrafı için: yemek sayılıyor mu, kalite iyi mi, 3 tahmin var mı; aynı fotoğrafın karartılmış hali
+`too_dark`, bulanıklaştırılmış hali `blurry` alıyor mu; `/prepare-photo` çıktısında EXIF / GPS kalmış mı. Yemek
+olmayan fotoğraflar yalnız kapı modeli yüklüyken sayılır.
+
+7 Aralık, 14 gerçek yemek fotoğrafı (baklava, hamburger, lahmacun, mantı, yaprak sarma, çorba, ...): **85 / 85**.
+Notlar: kapı modeli olmadan iki belge fotoğrafı "yemek" sayıldı (bu yüzden kapı modeli gerekli); katalogda olmayan
+tantuni / döner ve mercimek çorbası başka sınıflara gitti, güvenleri düşük (`low`) olduğu için hasta seçiyor.
