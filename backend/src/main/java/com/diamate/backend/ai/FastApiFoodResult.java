@@ -6,36 +6,129 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
- * Answer of food-vision-service's POST /predict-food (ResNet50 trained on Food-101 + 24 Turkish dishes, YOLO for the
- * food regions):
- * {"success": true, "model": "ResNet50", "predicted_food": "pizza", "confidence": 0.91,
- *  "top_predictions": [{"food": "pizza", "confidence": 0.91}, ...],
- *  "items": [{"box": [0.05, 0.17, 0.27, 0.81], "detector_label": "sandwich", "detector_confidence": 0.88,
- *             "top_predictions": [{"food": "hamburger", "confidence": 0.99}, ...]}, ...],
- *  "multiple_foods": true, "requires_user_confirmation": true}.
- * predicted_food / confidence repeat the first of top_predictions and are not read. items is missing (null) from an
- * older service and empty when the service found no separate food regions.
+ * Raw response returned by the Food Vision FastAPI service.
+ *
+ * Supports Food Vision Contract 1.2 while keeping backwards-compatible
+ * constructors for older backend code and tests.
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
-public record FastApiFoodResult(Boolean success, String model,
-        @JsonProperty("top_predictions") List<Prediction> topPredictions, List<Item> items) {
+public record FastApiFoodResult(
+        Boolean success,
 
-    /** For an older service (and tests) without items. */
-    public FastApiFoodResult(Boolean success, String model, List<Prediction> topPredictions) {
-        this(success, model, topPredictions, null);
-    }
+        @JsonProperty("contract_version")
+        String contractVersion,
 
-    /** food: the model's class name, e.g. "apple_pie" or "lahmacun" (= food_catalog.name). */
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    public record Prediction(String food, Double confidence) {
+        String model,
+
+        @JsonProperty("model_version")
+        String modelVersion,
+
+        @JsonProperty("is_food")
+        Boolean isFood,
+
+        @JsonProperty("food_score")
+        Double foodScore,
+
+        Quality quality,
+
+        @JsonProperty("confidence_level")
+        String confidenceLevel,
+
+        @JsonProperty("top_predictions")
+        List<Prediction> topPredictions,
+
+        List<Item> items) {
+
+    /**
+     * Backwards-compatible constructor for the older single-food response
+     * and existing backend tests.
+     */
+    public FastApiFoodResult(
+            Boolean success,
+            String model,
+            List<Prediction> topPredictions) {
+
+        this(
+                success,
+                null,
+                model,
+                null,
+                null,
+                null,
+                null,
+                null,
+                topPredictions,
+                null
+        );
     }
 
     /**
-     * One food region of the photo. box: [x1, y1, x2, y2], each 0..1 of the photo's width / height. detectorLabel:
-     * what the region detector saw ("bowl", "pizza"); the food itself is in topPredictions.
+     * Backwards-compatible constructor for the older multi-food response
+     * and existing backend tests.
+     */
+    public FastApiFoodResult(
+            Boolean success,
+            String model,
+            List<Prediction> topPredictions,
+            List<Item> items) {
+
+        this(
+                success,
+                null,
+                model,
+                null,
+                null,
+                null,
+                null,
+                null,
+                topPredictions,
+                items
+        );
+    }
+
+    /**
+     * One food prediction returned by ResNet50.
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record Item(List<Double> box, @JsonProperty("detector_label") String detectorLabel,
-            @JsonProperty("top_predictions") List<Prediction> topPredictions) {
+    public record Prediction(
+            String food,
+            Double confidence) {
+    }
+
+    /**
+     * One food region detected in the image.
+     *
+     * box:
+     * [x1, y1, x2, y2], normalized from 0..1.
+     */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Item(
+            List<Double> box,
+
+            @JsonProperty("detector_label")
+            String detectorLabel,
+
+            @JsonProperty("top_predictions")
+            List<Prediction> topPredictions) {
+    }
+
+    /**
+     * Image-quality information introduced by Food Vision Contract 1.1.
+     *
+     * issues may contain:
+     * - too_dark
+     * - too_bright
+     * - blurry
+     */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Quality(
+            Boolean ok,
+
+            List<String> issues,
+
+            Double brightness,
+
+            @JsonProperty("blur_score")
+            Double blurScore) {
     }
 }

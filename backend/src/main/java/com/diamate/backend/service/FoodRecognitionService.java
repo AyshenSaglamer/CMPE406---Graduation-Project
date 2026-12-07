@@ -27,17 +27,15 @@ import com.diamate.backend.exception.InvalidFieldException;
 import com.diamate.backend.repository.FoodCatalogRepository;
 
 /**
- * Food Vision: food recognition from a meal photo (Ayşenur's food-vision-service: ResNet50 + YOLO food regions) and
- * the nutrition of the confirmed foods.
+ * Food Vision: food recognition from a meal photo
+ * (ResNet50 + YOLO food regions) and nutrition of confirmed foods.
  *
- * 1. recognize: the photo is checked here, sent to the service and forgotten (not stored by the backend, the service
- *    keeps it in memory). The model's guesses, for the whole photo and for each food region, get approximate
- *    nutrition and portion options from food_catalog.
- * 2. search: the "wrong food?" picker.
- * 3. nutrition: the patient's corrected foods and amounts -> nutrition per food and for the meal.
+ * Contract 1.2 fields from Food Vision are mapped to the backend response:
+ * modelVersion, contractVersion, isFood, foodScore,
+ * confidenceLevel and quality.
  *
- * Nothing is saved: a photo guess can be wrong (the model is right about 77 % of the time on its test set) and the
- * nutrition values are rough estimates, so only a meal the patient has confirmed is saved, with the meal log endpoint.
+ * Nothing is saved automatically. The patient must confirm or correct
+ * the detected food and amount before saving a meal.
  */
 @Service
 public class FoodRecognitionService {
@@ -45,107 +43,292 @@ public class FoodRecognitionService {
     /** The app shows at most this many guesses per dish. */
     static final int MAX_PREDICTIONS = 3;
 
-    /** Below this the best guess is not suggested as the answer (FoodRecognitionResponse.lowConfidence). */
+    /** Below this the best guess is considered low confidence. */
     static final double LOW_CONFIDENCE = 0.5;
 
     /** At most this many search results. */
     static final int MAX_SEARCH_RESULTS = 20;
 
-    /** Portion sizes offered with one tap: size -> factor of the typical serving. */
+    /** Portion sizes offered with one tap: size -> factor of typical serving. */
     static final Map<String, String> PORTIONS = portions();
 
-    static final String NOTE = "Photo recognition can be wrong and the nutrition values are rough estimates. "
-            + "Check the food and the amount before saving. Do not use these values to calculate an insulin dose.";
+    static final String NOTE =
+            "Photo recognition can be wrong and the nutrition values are rough estimates. "
+                    + "Check the food and the amount before saving. "
+                    + "Do not use these values to calculate an insulin dose.";
 
-    static final String NUTRITION_NOTE = "Rough estimates for the amounts you chose. Check them before saving. "
-            + "Do not use these values to calculate an insulin dose.";
+    static final String NUTRITION_NOTE =
+            "Rough estimates for the amounts you chose. Check them before saving. "
+                    + "Do not use these values to calculate an insulin dose.";
 
     private final FoodVisionClient foodVisionClient;
     private final FoodCatalogRepository foodCatalogRepository;
 
-    public FoodRecognitionService(FoodVisionClient foodVisionClient, FoodCatalogRepository foodCatalogRepository) {
+    public FoodRecognitionService(
+            FoodVisionClient foodVisionClient,
+            FoodCatalogRepository foodCatalogRepository) {
+
         this.foodVisionClient = foodVisionClient;
         this.foodCatalogRepository = foodCatalogRepository;
     }
 
     /**
-     * Not @Transactional on purpose: the model call can take seconds, and a transaction would hold a database
-     * connection for all that time. The one catalog query runs in its own short read.
+     * Recognize foods in an uploaded image.
+     *
+     * Not @Transactional on purpose: the model call can take seconds,
+     * so we do not want to hold a database connection during inference.
      */
     public FoodRecognitionResponse recognize(MultipartFile image) {
+
         ImageFile file = ImageFile.check(image);
-        FastApiFoodResult result = foodVisionClient.predict(file.bytes(), file.filename(), file.contentType());
 
-        List<FastApiFoodResult.Prediction> guesses = best(result.topPredictions());
-        List<FastApiFoodResult.Item> regions = result.items() == null ? List.of() : result.items();
-        List<List<FastApiFoodResult.Prediction>> regionGuesses = regions.stream()
-                .map(region -> best(region.topPredictions())).toList();
+        FastApiFoodResult result = foodVisionClient.predict(
+                file.bytes(),
+                file.filename(),
+                file.contentType()
+        );
 
-        // One query for every food named anywhere in the answer.
-        Map<String, FoodCatalogItem> catalog = catalog(Stream.concat(guesses.stream(),
-                regionGuesses.stream().flatMap(List::stream)).map(FastApiFoodResult.Prediction::food).toList());
+        List<FastApiFoodResult.Prediction> guesses =
+                best(result.topPredictions());
 
-        List<FoodRecognitionResponse.Prediction> predictions = predictions(guesses, catalog);
-        List<FoodRecognitionResponse.DetectedFood> items = new ArrayList<>();
-        for (int i = 0; i < regions.size(); i++) {
-            List<FoodRecognitionResponse.Prediction> regionPredictions = predictions(regionGuesses.get(i), catalog);
-            items.add(new FoodRecognitionResponse.DetectedFood(regions.get(i).box(),
-                    regionPredictions.getFirst().confidence() < LOW_CONFIDENCE, regionPredictions));
+        List<FastApiFoodResult.Item> regions =
+                result.items() == null ? List.of() : result.items();
+
+        List<List<FastApiFoodResult.Prediction>> regionGuesses =
+                regions.stream()
+                        .map(region -> best(region.topPredictions()))
+                        .toList();
+
+        /*
+         * Contract 1.2 food gate:
+         *
+         * When Food Vision says the image is not food, its class predictions
+         * are not used for nutrition suggestions. They can still be returned
+         * as raw predictions for UI/manual correction, but detected food
+         * items are not promoted into the nutrition flow.
+         */
+        boolean foodGateRejected = Boolean.FALSE.equals(result.isFood());
+
+        /*
+         * One query for every food named anywhere in the answer.
+         */
+        Map<String, FoodCatalogItem> catalog =
+                catalog(
+                        Stream.concat(
+                                        guesses.stream(),
+                                        regionGuesses.stream().flatMap(List::stream)
+                                )
+                                .map(FastApiFoodResult.Prediction::food)
+                                .toList()
+                );
+
+        List<FoodRecognitionResponse.Prediction> predictions =
+                predictions(guesses, catalog);
+
+        List<FoodRecognitionResponse.DetectedFood> items =
+                new ArrayList<>();
+
+        if (!foodGateRejected) {
+            for (int i = 0; i < regions.size(); i++) {
+
+                List<FoodRecognitionResponse.Prediction> regionPredictions =
+                        predictions(regionGuesses.get(i), catalog);
+
+                if (!regionPredictions.isEmpty()) {
+                    items.add(
+                            new FoodRecognitionResponse.DetectedFood(
+                                    regions.get(i).box(),
+                                    regionPredictions.getFirst().confidence()
+                                            < LOW_CONFIDENCE,
+                                    regionPredictions
+                            )
+                    );
+                }
+            }
         }
-        boolean lowConfidence = predictions.getFirst().confidence() < LOW_CONFIDENCE;
-        return new FoodRecognitionResponse(result.model(), lowConfidence, true, predictions, items.size() >= 2,
-                items, NOTE);
+
+        boolean lowConfidence =
+                predictions.isEmpty()
+                        || predictions.getFirst().confidence() < LOW_CONFIDENCE;
+
+        /*
+         * Convert Food Vision's quality object into the public backend DTO.
+         *
+         * FastAPI:
+         *   blur_score
+         *
+         * Backend JSON:
+         *   blurScore
+         */
+        FoodRecognitionResponse.Quality quality =
+                result.quality() == null
+                        ? null
+                        : new FoodRecognitionResponse.Quality(
+                                result.quality().ok(),
+                                result.quality().issues(),
+                                result.quality().brightness(),
+                                result.quality().blurScore()
+                        );
+
+        /*
+         * Contract 1.2 mapping:
+         *
+         * model_version      -> modelVersion
+         * contract_version   -> contractVersion
+         * is_food            -> isFood
+         * food_score         -> foodScore
+         * confidence_level   -> confidenceLevel
+         * quality.blur_score -> quality.blurScore
+         */
+        return new FoodRecognitionResponse(
+                result.model(),
+                result.modelVersion(),
+                result.contractVersion(),
+                result.isFood(),
+                result.foodScore(),
+                result.confidenceLevel(),
+                quality,
+                lowConfidence,
+                true,
+                predictions,
+                !foodGateRejected && items.size() >= 2,
+                items,
+                NOTE
+        );
     }
 
-    /** Foods for the "wrong food?" picker, by display name or class name ("cig kofte", "Çiğ", "pizza"). */
+    /**
+     * Foods for the "wrong food?" picker.
+     */
     public List<FoodSearchResult> search(String query) {
-        String text = query == null ? "" : query.strip().toLowerCase(Locale.ROOT)
-                // LIKE wildcards typed by the user are taken as nothing, not as "anything".
-                .replace("%", "").replace("_", " ").replaceAll("\\s+", " ");
+
+        String text =
+                query == null
+                        ? ""
+                        : query.strip()
+                                .toLowerCase(Locale.ROOT)
+                                .replace("%", "")
+                                .replace("_", " ")
+                                .replaceAll("\\s+", " ");
+
         if (text.length() < 2) {
-            throw new InvalidFieldException("q", "Type at least 2 letters");
+            throw new InvalidFieldException(
+                    "q",
+                    "Type at least 2 letters"
+            );
         }
+
         if (text.length() > 50) {
-            throw new InvalidFieldException("q", "Search text must be at most 50 characters");
+            throw new InvalidFieldException(
+                    "q",
+                    "Search text must be at most 50 characters"
+            );
         }
+
         String nameText = text.replace(' ', '_');
-        return foodCatalogRepository.search(text, nameText, PageRequest.of(0, MAX_SEARCH_RESULTS)).stream()
-                .map(item -> new FoodSearchResult(item.getId(), item.getName(), item.getDisplayName(),
-                        item.getKcalPer100g(), item.getCarbsGPer100g(), item.getProteinGPer100g(),
-                        item.getFatGPer100g(), item.getDefaultServingG(), item.isVerified()))
+
+        return foodCatalogRepository
+                .search(
+                        text,
+                        nameText,
+                        PageRequest.of(0, MAX_SEARCH_RESULTS)
+                )
+                .stream()
+                .map(item ->
+                        new FoodSearchResult(
+                                item.getId(),
+                                item.getName(),
+                                item.getDisplayName(),
+                                item.getKcalPer100g(),
+                                item.getCarbsGPer100g(),
+                                item.getProteinGPer100g(),
+                                item.getFatGPer100g(),
+                                item.getDefaultServingG(),
+                                item.isVerified()
+                        )
+                )
                 .toList();
     }
 
     /**
-     * The nutrition of each confirmed food for its amount and of the whole meal. An unknown food is a 400 on that
-     * item; a food without nutrition values is listed with nulls and makes the totals incomplete (never 0 g).
+     * Nutrition of each confirmed food for its selected amount
+     * and nutrition totals for the whole meal.
      */
-    public FoodNutritionResponse nutrition(FoodNutritionRequest request) {
-        Map<Long, FoodCatalogItem> catalog = foodCatalogRepository
-                .findAllById(request.items().stream().map(FoodNutritionRequest.Item::foodCatalogId).toList()).stream()
-                .collect(Collectors.toMap(FoodCatalogItem::getId, Function.identity()));
+    public FoodNutritionResponse nutrition(
+            FoodNutritionRequest request) {
 
-        List<FoodNutritionResponse.Item> items = new ArrayList<>();
+        Map<Long, FoodCatalogItem> catalog =
+                foodCatalogRepository
+                        .findAllById(
+                                request.items()
+                                        .stream()
+                                        .map(
+                                                FoodNutritionRequest.Item
+                                                        ::foodCatalogId
+                                        )
+                                        .toList()
+                        )
+                        .stream()
+                        .collect(
+                                Collectors.toMap(
+                                        FoodCatalogItem::getId,
+                                        Function.identity()
+                                )
+                        );
+
+        List<FoodNutritionResponse.Item> items =
+                new ArrayList<>();
+
         BigDecimal grams = BigDecimal.ZERO;
         BigDecimal carbs = BigDecimal.ZERO;
         BigDecimal kcal = BigDecimal.ZERO;
         BigDecimal protein = BigDecimal.ZERO;
         BigDecimal fat = BigDecimal.ZERO;
+
         boolean complete = true;
         boolean verified = true;
+
         for (int i = 0; i < request.items().size(); i++) {
-            FoodNutritionRequest.Item wanted = request.items().get(i);
-            FoodCatalogItem item = catalog.get(wanted.foodCatalogId());
+
+            FoodNutritionRequest.Item wanted =
+                    request.items().get(i);
+
+            FoodCatalogItem item =
+                    catalog.get(wanted.foodCatalogId());
+
             if (item == null) {
-                throw new InvalidFieldException("items[" + i + "].foodCatalogId", "Unknown food");
+                throw new InvalidFieldException(
+                        "items[" + i + "].foodCatalogId",
+                        "Unknown food"
+                );
             }
-            FoodNutrition values = FoodNutrition.of(item, wanted.grams());
-            items.add(new FoodNutritionResponse.Item(item.getId(), item.getName(), item.getDisplayName(),
-                    wanted.grams(), values.carbsG(), values.kcal(), values.proteinG(), values.fatG(),
-                    values.complete(), item.isVerified()));
+
+            FoodNutrition values =
+                    FoodNutrition.of(
+                            item,
+                            wanted.grams()
+                    );
+
+            items.add(
+                    new FoodNutritionResponse.Item(
+                            item.getId(),
+                            item.getName(),
+                            item.getDisplayName(),
+                            wanted.grams(),
+                            values.carbsG(),
+                            values.kcal(),
+                            values.proteinG(),
+                            values.fatG(),
+                            values.complete(),
+                            item.isVerified()
+                    )
+            );
+
             grams = grams.add(wanted.grams());
+
             complete &= values.complete();
             verified &= item.isVerified();
+
             if (values.complete()) {
                 carbs = carbs.add(values.carbsG());
                 kcal = kcal.add(values.kcal());
@@ -153,66 +336,204 @@ public class FoodRecognitionService {
                 fat = fat.add(values.fatG());
             }
         }
-        return new FoodNutritionResponse(items,
-                new FoodNutritionResponse.Totals(grams, carbs, kcal, protein, fat, complete, verified && complete),
-                NUTRITION_NOTE);
+
+        return new FoodNutritionResponse(
+                items,
+                new FoodNutritionResponse.Totals(
+                        grams,
+                        carbs,
+                        kcal,
+                        protein,
+                        fat,
+                        complete,
+                        verified && complete
+                ),
+                NUTRITION_NOTE
+        );
     }
 
-    private static List<FastApiFoodResult.Prediction> best(List<FastApiFoodResult.Prediction> guesses) {
+    /**
+     * Return at most the three predictions with the highest confidence.
+     */
+    private static List<FastApiFoodResult.Prediction> best(
+            List<FastApiFoodResult.Prediction> guesses) {
+
+        if (guesses == null || guesses.isEmpty()) {
+            return List.of();
+        }
+
         return guesses.stream()
-                .sorted((a, b) -> Double.compare(b.confidence(), a.confidence()))
+                .sorted(
+                        (a, b) ->
+                                Double.compare(
+                                        b.confidence(),
+                                        a.confidence()
+                                )
+                )
                 .limit(MAX_PREDICTIONS)
                 .toList();
     }
 
-    private Map<String, FoodCatalogItem> catalog(Collection<String> foods) {
-        return foodCatalogRepository.findByNameIn(foods.stream().distinct().toList()).stream()
-                .collect(Collectors.toMap(FoodCatalogItem::getName, Function.identity(), (a, b) -> a));
-    }
+    /**
+     * Load catalog entries for all unique model food names.
+     */
+    private Map<String, FoodCatalogItem> catalog(
+            Collection<String> foods) {
 
-    private static List<FoodRecognitionResponse.Prediction> predictions(List<FastApiFoodResult.Prediction> guesses,
-            Map<String, FoodCatalogItem> catalog) {
-        return guesses.stream().map(guess -> prediction(guess, catalog.get(guess.food()))).toList();
-    }
-
-    private static FoodRecognitionResponse.Prediction prediction(FastApiFoodResult.Prediction guess,
-            FoodCatalogItem item) {
-        if (item == null) {
-            return new FoodRecognitionResponse.Prediction(guess.food(), displayName(guess.food()), guess.confidence(),
-                    null, null, null, null, null, null, null, null, null, null, List.of(), false);
+        if (foods == null || foods.isEmpty()) {
+            return Map.of();
         }
-        BigDecimal serving = item.getDefaultServingG();
-        FoodNutrition perServing = FoodNutrition.of(item, serving);
-        return new FoodRecognitionResponse.Prediction(guess.food(), item.getDisplayName(), guess.confidence(),
-                item.getId(), item.getKcalPer100g(), item.getCarbsGPer100g(), item.getProteinGPer100g(),
-                item.getFatGPer100g(), serving, perServing.carbsG(), perServing.kcal(), perServing.proteinG(),
-                perServing.fatG(), portionOptions(item), item.isVerified());
+
+        return foodCatalogRepository
+                .findByNameIn(
+                        foods.stream()
+                                .distinct()
+                                .toList()
+                )
+                .stream()
+                .collect(
+                        Collectors.toMap(
+                                FoodCatalogItem::getName,
+                                Function.identity(),
+                                (a, b) -> a
+                        )
+                );
     }
 
-    /** Small / medium / large of the typical serving; none when the serving or the carbs are not known. */
-    static List<FoodRecognitionResponse.PortionOption> portionOptions(FoodCatalogItem item) {
-        if (item.getDefaultServingG() == null || item.getCarbsGPer100g() == null) {
+    private static List<FoodRecognitionResponse.Prediction> predictions(
+            List<FastApiFoodResult.Prediction> guesses,
+            Map<String, FoodCatalogItem> catalog) {
+
+        if (guesses == null || guesses.isEmpty()) {
             return List.of();
         }
-        return PORTIONS.entrySet().stream().map(portion -> {
-            BigDecimal grams = FoodNutrition.grams(item.getDefaultServingG(), portion.getValue());
-            FoodNutrition values = FoodNutrition.of(item, grams);
-            return new FoodRecognitionResponse.PortionOption(portion.getKey(), grams, values.carbsG(), values.kcal(),
-                    values.proteinG(), values.fatG());
-        }).toList();
+
+        return guesses.stream()
+                .map(
+                        guess ->
+                                prediction(
+                                        guess,
+                                        catalog.get(guess.food())
+                                )
+                )
+                .toList();
+    }
+
+    private static FoodRecognitionResponse.Prediction prediction(
+            FastApiFoodResult.Prediction guess,
+            FoodCatalogItem item) {
+
+        if (item == null) {
+            return new FoodRecognitionResponse.Prediction(
+                    guess.food(),
+                    displayName(guess.food()),
+                    guess.confidence(),
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    List.of(),
+                    false
+            );
+        }
+
+        BigDecimal serving =
+                item.getDefaultServingG();
+
+        FoodNutrition perServing =
+                FoodNutrition.of(
+                        item,
+                        serving
+                );
+
+        return new FoodRecognitionResponse.Prediction(
+                guess.food(),
+                item.getDisplayName(),
+                guess.confidence(),
+                item.getId(),
+                item.getKcalPer100g(),
+                item.getCarbsGPer100g(),
+                item.getProteinGPer100g(),
+                item.getFatGPer100g(),
+                serving,
+                perServing.carbsG(),
+                perServing.kcal(),
+                perServing.proteinG(),
+                perServing.fatG(),
+                portionOptions(item),
+                item.isVerified()
+        );
+    }
+
+    /**
+     * Small / medium / large of the typical serving.
+     */
+    static List<FoodRecognitionResponse.PortionOption> portionOptions(
+            FoodCatalogItem item) {
+
+        if (item.getDefaultServingG() == null
+                || item.getCarbsGPer100g() == null) {
+
+            return List.of();
+        }
+
+        return PORTIONS.entrySet()
+                .stream()
+                .map(portion -> {
+
+                    BigDecimal grams =
+                            FoodNutrition.grams(
+                                    item.getDefaultServingG(),
+                                    portion.getValue()
+                            );
+
+                    FoodNutrition values =
+                            FoodNutrition.of(
+                                    item,
+                                    grams
+                            );
+
+                    return new FoodRecognitionResponse.PortionOption(
+                            portion.getKey(),
+                            grams,
+                            values.carbsG(),
+                            values.kcal(),
+                            values.proteinG(),
+                            values.fatG()
+                    );
+                })
+                .toList();
     }
 
     private static Map<String, String> portions() {
-        Map<String, String> portions = new LinkedHashMap<>();
+
+        Map<String, String> portions =
+                new LinkedHashMap<>();
+
         portions.put("SMALL", "0.5");
         portions.put("MEDIUM", "1");
         portions.put("LARGE", "1.5");
-        return Collections.unmodifiableMap(portions); // keeps the order: small, medium, large
+
+        return Collections.unmodifiableMap(portions);
     }
 
-    /** "chicken_curry" -> "Chicken curry", for a class that is not in the catalog. */
+    /**
+     * "chicken_curry" -> "Chicken curry".
+     */
     static String displayName(String food) {
-        String words = food.replace('_', ' ').strip();
-        return words.isEmpty() ? food : Character.toUpperCase(words.charAt(0)) + words.substring(1);
+
+        String words =
+                food.replace('_', ' ').strip();
+
+        return words.isEmpty()
+                ? food
+                : Character.toUpperCase(words.charAt(0))
+                        + words.substring(1);
     }
 }
