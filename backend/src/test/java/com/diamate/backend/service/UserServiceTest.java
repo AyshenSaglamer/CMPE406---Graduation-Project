@@ -2,6 +2,7 @@ package com.diamate.backend.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -15,14 +16,19 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.diamate.backend.api.dto.response.AdminUserResponse;
+import com.diamate.backend.api.dto.response.PageResponse;
 import com.diamate.backend.api.dto.response.ProfileResponse;
 import com.diamate.backend.entity.Gender;
 import com.diamate.backend.entity.Role;
 import com.diamate.backend.entity.User;
 import com.diamate.backend.exception.AccountDisabledException;
+import com.diamate.backend.exception.InvalidFieldException;
 import com.diamate.backend.exception.ResourceConflictException;
 import com.diamate.backend.exception.ResourceNotFoundException;
 import com.diamate.backend.repository.UserRepository;
@@ -70,14 +76,46 @@ class UserServiceTest {
 
     @Test
     void adminListContainsNoHealthOrPersonalFields() {
-        when(userRepository.findAllByOrderByIdAsc()).thenReturn(List.of(user(5L, true)));
+        when(userRepository.search(null, null, null, PageRequest.of(0, 50)))
+                .thenReturn(new PageImpl<>(List.of(user(5L, true)), PageRequest.of(0, 50), 1));
 
-        List<AdminUserResponse> users = service.listUsers();
+        PageResponse<AdminUserResponse> users = service.searchUsers(null, null, null, 0, 50);
 
-        assertThat(users).hasSize(1);
+        assertThat(users.items()).hasSize(1);
+        assertThat(users.totalElements()).isEqualTo(1);
         assertThat(AdminUserResponse.class.getRecordComponents())
                 .extracting(c -> c.getName())
                 .doesNotContain("dateOfBirth", "gender", "passwordHash");
+    }
+
+    @Test
+    void searchTextIsTrimmedAndItsWildcardsAreTakenLiterally() {
+        when(userRepository.search(any(), any(), any(), any())).thenReturn(Page.empty());
+
+        service.searchUsers("  50%_off\\x ", Role.CLINICIAN, true, 2, 20);
+
+        // % and _ typed by the admin are plain characters, not LIKE wildcards (escaped with \).
+        verify(userRepository).search(Role.CLINICIAN, true, "%50\\%\\_off\\\\x%", PageRequest.of(2, 20));
+    }
+
+    @Test
+    void blankSearchTextMeansNoTextFilter() {
+        when(userRepository.search(any(), any(), any(), any())).thenReturn(Page.empty());
+
+        service.searchUsers("   ", null, false, 0, 50);
+
+        verify(userRepository).search(null, false, null, PageRequest.of(0, 50));
+    }
+
+    @Test
+    void searchRejectsBadPagingAndTooLongTextBeforeQuerying() {
+        assertThatThrownBy(() -> service.searchUsers(null, null, null, -1, 50))
+                .isInstanceOf(InvalidFieldException.class).hasMessageContaining("Page");
+        assertThatThrownBy(() -> service.searchUsers(null, null, null, 0, 0))
+                .isInstanceOf(InvalidFieldException.class).hasMessageContaining("Size");
+        assertThatThrownBy(() -> service.searchUsers("x".repeat(101), null, null, 0, 50))
+                .isInstanceOf(InvalidFieldException.class).hasMessageContaining("100");
+        verifyNoInteractions(userRepository);
     }
 
     // ---------- PATCH /admin/users/{id}/status ----------

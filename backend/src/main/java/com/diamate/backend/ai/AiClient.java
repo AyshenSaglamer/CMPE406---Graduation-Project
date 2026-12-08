@@ -126,6 +126,9 @@ public class AiClient {
         } catch (RestClientResponseException e) {
             throw translate(e);
         } catch (RestClientException e) {
+            if (NetworkFailure.causedBy(e)) {
+                throw AiServiceException.unavailable(e); // e.g. a read timeout while the response headers were read
+            }
             // A body that is not the expected JSON.
             throw AiServiceException.badResponse(e);
         }

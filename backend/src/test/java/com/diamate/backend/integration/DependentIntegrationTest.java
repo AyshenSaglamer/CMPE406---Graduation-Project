@@ -23,7 +23,6 @@ import com.diamate.backend.api.dto.request.AiIntent;
 import com.diamate.backend.api.dto.request.CareInvitationRequest;
 import com.diamate.backend.api.dto.request.DependentRequest;
 import com.diamate.backend.api.dto.request.GlucoseLogRequest;
-import com.diamate.backend.api.dto.request.RegisterRequest;
 import com.diamate.backend.api.dto.request.ReminderEventRequest;
 import com.diamate.backend.api.dto.request.ReminderRequest;
 import com.diamate.backend.api.dto.response.CareTeamPatientResponse;
@@ -37,7 +36,6 @@ import com.diamate.backend.exception.ResourceConflictException;
 import com.diamate.backend.exception.ResourceNotFoundException;
 import com.diamate.backend.repository.UserRepository;
 import com.diamate.backend.service.AiEntryService;
-import com.diamate.backend.service.CareRelationshipService;
 import com.diamate.backend.service.DependentService;
 import com.diamate.backend.service.GlucoseLogService;
 import com.diamate.backend.service.HealthDataAccess;
@@ -52,7 +50,6 @@ import com.diamate.backend.service.ReminderService;
 class DependentIntegrationTest extends PostgresIntegrationTest {
 
     @Autowired private DependentService dependents;
-    @Autowired private CareRelationshipService care;
     @Autowired private GlucoseLogService glucose;
     @Autowired private ReminderService reminders;
     @Autowired private AiEntryService aiEntries;
@@ -291,10 +288,5 @@ class DependentIntegrationTest extends PostgresIntegrationTest {
 
     private static GlucoseLogRequest reading(int value) {
         return new GlucoseLogRequest(value, Instant.now().minus(1, ChronoUnit.HOURS), null, null, null, null);
-    }
-
-    private long registerWithEmail(String firstName, Role role, String memberEmail) {
-        return authService.register(new RegisterRequest(firstName, "Test", LocalDate.of(1985, 5, 5), Gender.OTHER,
-                role, memberEmail, PASSWORD)).id();
     }
 }

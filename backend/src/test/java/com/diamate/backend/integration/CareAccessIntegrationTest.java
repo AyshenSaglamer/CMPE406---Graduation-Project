@@ -3,7 +3,6 @@ package com.diamate.backend.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -18,19 +17,16 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 
 import com.diamate.backend.api.dto.request.CareInvitationRequest;
 import com.diamate.backend.api.dto.request.CarePermissionsRequest;
-import com.diamate.backend.api.dto.request.RegisterRequest;
 import com.diamate.backend.api.dto.response.AccessLogEntryResponse;
 import com.diamate.backend.api.dto.response.CareTeamPatientSummaryResponse;
 import com.diamate.backend.api.dto.response.RecommendationResponse;
 import com.diamate.backend.api.dto.response.PatientOverviewResponse;
-import com.diamate.backend.entity.Gender;
 import com.diamate.backend.entity.Role;
 import com.diamate.backend.exception.ResourceConflictException;
 import com.diamate.backend.exception.ResourceNotFoundException;
 import com.diamate.backend.exception.TooManyRequestsException;
 import com.diamate.backend.service.AiService;
 import com.diamate.backend.service.AuditLogService;
-import com.diamate.backend.service.CareRelationshipService;
 import com.diamate.backend.service.HealthDataAccess;
 import com.diamate.backend.service.PatientDataType;
 import com.diamate.backend.service.PatientService;
@@ -38,9 +34,6 @@ import com.diamate.backend.service.RecommendationService;
 
 /** Care sharing rules with the real database: fn_can_access, the access-log SQL, the invitation limits and locks. */
 class CareAccessIntegrationTest extends PostgresIntegrationTest {
-
-    @Autowired
-    private CareRelationshipService care;
 
     @Autowired
     private PatientService patients;
@@ -277,23 +270,6 @@ class CareAccessIntegrationTest extends PostgresIntegrationTest {
     }
 
     // ---------- helpers ----------
-
-    private long registerWithEmail(String firstName, Role role, String memberEmail) {
-        return authService.register(new RegisterRequest(firstName, "Test",
-                LocalDate.of(1985, 5, 5), Gender.OTHER, role, memberEmail,
-                PASSWORD)).id();
-    }
-
-    /** Patient invites the member with these permissions and the member accepts. Returns the relationship id. */
-    private long share(long patient, long member, String memberEmail, CareInvitationRequest permissions) {
-        CareInvitationRequest request = new CareInvitationRequest(memberEmail, permissions.canViewGlucose(),
-                permissions.canViewMeals(), permissions.canViewMedications(), permissions.canViewActivity(),
-                permissions.canViewReports(), permissions.canReceiveAlerts(), permissions.canAddRecommendations(),
-                null);
-        long id = care.invite(patient, request).id();
-        care.accept(member, id);
-        return id;
-    }
 
     private static CareInvitationRequest glucoseOnly() {
         return new CareInvitationRequest(null, true, false, false, false, false, false, false, null);

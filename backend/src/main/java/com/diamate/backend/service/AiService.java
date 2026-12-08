@@ -97,7 +97,8 @@ public class AiService {
      *
      * - Access: an analysis is a report built from the glucose logs, so both the "reports" and the "glucose"
      *   permission are required; without either the patient is "not found" (404), like the log endpoints. Meals and
-     *   activities are added only if the viewer may see them. Every read is audited.
+     *   activities are added only if the viewer may see them. Every read is audited; a part that is left out is not
+     *   a read and writes no refused-read row (HealthDataAccess.includeIfAllowed).
      * - Window: the one of the log lists (default: last 14 days), at most 31 days, at most 10 000 logs per type.
      * - At least 2 glucose readings (400). The AI service may need more for some analyses (anomaly 6, drift 10)
      *   and then answers 422 with its own explanation, which is passed on.
@@ -126,13 +127,13 @@ public class AiService {
         }
 
         List<FastApiPatientSummaryRequest.Meal> meals = List.of();
-        if (access.canRead(viewerId, patientId, PatientDataType.MEAL_LOGS)) {
+        if (access.includeIfAllowed(viewerId, patientId, PatientDataType.MEAL_LOGS)) {
             meals = upToLimit(mealLogRepository.findInRange(patientId, window.from(), window.to(), limit)).stream()
                     .map(AiService::meal).toList();
         }
 
         List<FastApiPatientSummaryRequest.Activity> activities = List.of();
-        if (access.canRead(viewerId, patientId, PatientDataType.ACTIVITY_LOGS)) {
+        if (access.includeIfAllowed(viewerId, patientId, PatientDataType.ACTIVITY_LOGS)) {
             activities = upToLimit(activityLogRepository.findInRange(patientId, window.from(), window.to(), limit))
                     .stream()
                     .map(AiService::activity).toList();

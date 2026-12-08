@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -44,6 +45,7 @@ import com.diamate.backend.security.JwtProperties;
 import com.diamate.backend.security.JwtService;
 import com.diamate.backend.security.ProblemDetailSecurityHandler;
 import com.diamate.backend.security.SecurityConfig;
+import com.diamate.backend.service.AuthService;
 import com.diamate.backend.service.CareRelationshipService;
 import com.diamate.backend.service.CreateResult;
 import com.diamate.backend.service.GlucoseLogService;
@@ -83,6 +85,9 @@ class StrictJsonWebTest {
 
     @MockitoBean
     private UserService userService;
+
+    @MockitoBean
+    private AuthService authService; // AdminController's POST /admin/clinicians
 
     @MockitoBean
     private CareRelationshipService careRelationshipService;
@@ -173,6 +178,38 @@ class StrictJsonWebTest {
                 .content("{\"canViewMeals\":" + value + "}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.canViewMeals").value("Must be true or false"));
+        verifyNoInteractions(careRelationshipService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"glucoseValue\":null,\"measurementTime\":\"2026-10-05T08:30:00Z\"}|glucoseValue",
+            "{\"glucoseValue\":120,\"measurementTime\":null}|measurementTime",
+            "{\"measurementTime\":\"2026-10-05T08:30:00Z\"}|glucoseValue" })
+    void aRequiredFieldThatIsNullOrMissingIs400NamingIt(String bodyAndField) throws Exception {
+        // Final checklist 5 ("null values"): a required field sent as null is the same as a missing one.
+        String[] parts = bodyAndField.split("\\|");
+        glucose(parts[0])
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors." + parts[1]).exists());
+        verifyNoInteractions(glucoseLogService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "null", "", "[]", "\"text\"", "{" })
+    void aBodyThatIsNotAJsonObjectIs400ProblemDetail(String body) throws Exception {
+        glucose(body)
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+        verifyNoInteractions(glucoseLogService);
+    }
+
+    @Test
+    void anInvitationWithoutAnEmailIs400() throws Exception {
+        as(PATIENT_ID, post("/api/v1/care-relationships").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"memberEmail\":null,\"canViewGlucose\":true}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.memberEmail").exists());
         verifyNoInteractions(careRelationshipService);
     }
 

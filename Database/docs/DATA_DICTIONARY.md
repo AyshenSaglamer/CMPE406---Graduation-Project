@@ -1,13 +1,13 @@
 # DiaMate data dictionary
 
-Generated from the installed database (PostgreSQL 18.6) on 2026-09-29. Do not edit by hand: run `tools/make_docs.py`.
+Generated from the installed database (PostgreSQL 17.11 (Debian 17.11-1.pgdg13+2)) on 2026-12-04. Do not edit by hand: run `tools/make_docs.py`.
 
 Schema **public** = application (what the backend uses). Schema **research** = merged open datasets (read-only reference / training data).
 
 ## Contents
 
-- **public tables:** [activity_logs](#publicactivity_logs), [ai_conversations](#publicai_conversations), [ai_messages](#publicai_messages), [alerts](#publicalerts), [audit_logs](#publicaudit_logs), [care_relationships](#publiccare_relationships), [clinician_profiles](#publicclinician_profiles), [csv_imports](#publiccsv_imports), [device_tokens](#publicdevice_tokens), [food_catalog](#publicfood_catalog), [glucose_logs](#publicglucose_logs), [insulin_logs](#publicinsulin_logs), [lab_results](#publiclab_results), [meal_log_items](#publicmeal_log_items), [meal_logs](#publicmeal_logs), [medication_intakes](#publicmedication_intakes), [medications](#publicmedications), [notifications](#publicnotifications), [password_reset_tokens](#publicpassword_reset_tokens), [patient_profiles](#publicpatient_profiles), [recommendations](#publicrecommendations), [refresh_tokens](#publicrefresh_tokens), [reminder_events](#publicreminder_events), [reminders](#publicreminders), [reports](#publicreports), [symptom_logs](#publicsymptom_logs), [treatment_plans](#publictreatment_plans), [user_settings](#publicuser_settings), [users](#publicusers), [wearable_samples](#publicwearable_samples)
-- **public views:** [v_care_team](#publicv_care_team), [v_glucose_14d](#publicv_glucose_14d), [v_glucose_daily](#publicv_glucose_daily), [v_latest_glucose](#publicv_latest_glucose), [v_logbook](#publicv_logbook), [v_patient_overview](#publicv_patient_overview), [v_reminder_adherence_30d](#publicv_reminder_adherence_30d)
+- **public tables:** [activity_logs](#publicactivity_logs), [ai_conversations](#publicai_conversations), [ai_messages](#publicai_messages), [alerts](#publicalerts), [audit_logs](#publicaudit_logs), [auth_sessions](#publicauth_sessions), [care_relationships](#publiccare_relationships), [clinical_events](#publicclinical_events), [clinical_notes](#publicclinical_notes), [clinician_profiles](#publicclinician_profiles), [csv_imports](#publiccsv_imports), [device_tokens](#publicdevice_tokens), [flyway_schema_history](#publicflyway_schema_history), [food_catalog](#publicfood_catalog), [glucose_logs](#publicglucose_logs), [insulin_logs](#publicinsulin_logs), [lab_results](#publiclab_results), [lab_test_types](#publiclab_test_types), [meal_log_items](#publicmeal_log_items), [meal_logs](#publicmeal_logs), [medication_intakes](#publicmedication_intakes), [medications](#publicmedications), [notifications](#publicnotifications), [password_reset_tokens](#publicpassword_reset_tokens), [patient_conditions](#publicpatient_conditions), [patient_profiles](#publicpatient_profiles), [recommendations](#publicrecommendations), [refresh_tokens](#publicrefresh_tokens), [reminder_events](#publicreminder_events), [reminders](#publicreminders), [reports](#publicreports), [screenings](#publicscreenings), [symptom_logs](#publicsymptom_logs), [treatment_plans](#publictreatment_plans), [user_settings](#publicuser_settings), [users](#publicusers), [vital_signs](#publicvital_signs), [wearable_samples](#publicwearable_samples)
+- **public views:** [v_care_team](#publicv_care_team), [v_glucose_14d](#publicv_glucose_14d), [v_glucose_daily](#publicv_glucose_daily), [v_glucose_metrics_14d](#publicv_glucose_metrics_14d), [v_latest_glucose](#publicv_latest_glucose), [v_latest_lab_results](#publicv_latest_lab_results), [v_logbook](#publicv_logbook), [v_patient_clinical_summary](#publicv_patient_clinical_summary), [v_patient_overview](#publicv_patient_overview), [v_reminder_adherence_30d](#publicv_reminder_adherence_30d)
 - **research tables:** [activity](#researchactivity), [brfss_survey](#researchbrfss_survey), [food_classes](#researchfood_classes), [food_images](#researchfood_images), [glucose_readings](#researchglucose_readings), [insulin_doses](#researchinsulin_doses), [ketones](#researchketones), [meal_items](#researchmeal_items), [meals](#researchmeals), [oral_medications](#researchoral_medications), [patients](#researchpatients), [records](#researchrecords), [sources](#researchsources), [timeline](#researchtimeline)
 
 ## Schema `public`
@@ -39,7 +39,7 @@ Schema **public** = application (what the backend uses). Schema **research** = m
 - **Check:** `((calories_kcal >= (0)))`
 - **Check:** `((duration_minutes > (0)))`
 - **Check:** `(intensity IN ('LOW', 'MODERATE', 'HIGH'))`
-- **Check:** `(source IN ('MANUAL', 'WEARABLE', 'IMPORT'))`
+- **Check:** `(source IN ('MANUAL', 'WEARABLE', 'IMPORT', 'AI_ASSISTANT'))`
 - **Check:** `((steps >= 0))`
 - **Index:** `INDEX ix_activity_logs_patient_time ON public.activity_logs USING btree (patient_id, started_at DESC)`
 - **Index:** `UNIQUE INDEX ux_activity_logs_client ON public.activity_logs USING btree (patient_id, client_uuid) WHERE (client_uuid IS NOT NULL)`
@@ -104,12 +104,14 @@ Hypo / hyperglycemia and missed-dose alerts (thresholds live in patient_profiles
 | `follow_up_due_at` | timestamptz | yes |  | "follow-up prompt after an abnormal reading" |
 | `follow_up_completed_at` | timestamptz | yes |  |  |
 | `created_at` | timestamptz | NO | now() |  |
+| `resolved_by` | bigint | yes |  |  |
 
 - **Primary key:** `(id)`
 - **Foreign key:** `(acknowledged_by) REFERENCES users(id) ON DELETE SET NULL`
 - **Foreign key:** `(glucose_log_id) REFERENCES glucose_logs(id) ON DELETE SET NULL`
 - **Foreign key:** `(patient_id) REFERENCES patient_profiles(user_id) ON DELETE CASCADE`
 - **Foreign key:** `(reminder_event_id) REFERENCES reminder_events(id) ON DELETE SET NULL`
+- **Foreign key:** `(resolved_by) REFERENCES users(id) ON DELETE SET NULL`
 - **Check:** `(alert_type IN ('URGENT_LOW', 'LOW', 'HIGH', 'URGENT_HIGH', 'RAPID_RISE', 'RAPID_FALL', 'MISSED_DOSE', 'NO_DATA', 'PREDICTIVE_LOW'))`
 - **Check:** `(severity IN ('INFO', 'WARNING', 'CRITICAL'))`
 - **Check:** `(status IN ('OPEN', 'ACKNOWLEDGED', 'RESOLVED', 'DISMISSED'))`
@@ -141,6 +143,31 @@ Append-only audit trail (UPDATE/DELETE/TRUNCATE are rejected by trigger, except 
 - **Index:** `INDEX ix_audit_logs_patient_time ON public.audit_logs USING btree (patient_id, created_at DESC)`
 - **Index:** `INDEX ix_audit_logs_user_time ON public.audit_logs USING btree (user_id, created_at DESC)`
 
+<a id="publicauth_sessions"></a>
+### public.auth_sessions (table)
+
+one row per login (device): refresh token rotation and logout
+
+| Column | Type | Null | Default | Description |
+|---|---|---|---|---|
+| `id` | uuid | NO |  |  |
+| `user_id` | bigint | NO |  |  |
+| `refresh_token_hash` | varchar(64) | NO |  | SHA-256 (hex) of the current refresh token; the token itself is never stored |
+| `previous_token_hash` | varchar(64) | yes |  | hash of the refresh token before the last rotation, to detect reuse |
+| `created_at` | timestamptz | NO | now() |  |
+| `last_refreshed_at` | timestamptz | yes |  |  |
+| `expires_at` | timestamptz | NO |  |  |
+| `revoked_at` | timestamptz | yes |  |  |
+| `revoke_reason` | varchar(20) | yes |  |  |
+
+- **Primary key:** `(id)`
+- **Foreign key:** `(user_id) REFERENCES users(id) ON DELETE CASCADE`
+- **Check:** `(((revoke_reason IS NULL) OR ((revoke_reason) = ANY ((ARRAY['LOGOUT', 'REUSED', 'ACCOUNT_DISABLED'])[]))))`
+- **Check:** `(((revoked_at IS NULL) = (revoke_reason IS NULL)))`
+- **Index:** `INDEX ix_auth_sessions_previous_token_hash ON public.auth_sessions USING btree (previous_token_hash) WHERE (previous_token_hash IS NOT NULL)`
+- **Index:** `INDEX ix_auth_sessions_user ON public.auth_sessions USING btree (user_id)`
+- **Index:** `UNIQUE INDEX ux_auth_sessions_refresh_token_hash ON public.auth_sessions USING btree (refresh_token_hash)`
+
 <a id="publiccare_relationships"></a>
 ### public.care_relationships (table)
 
@@ -167,6 +194,7 @@ Patient-controlled sharing (POST /share, DELETE /revoke). Per-permission flags; 
 | `expires_at` | timestamptz | yes |  |  |
 | `created_at` | timestamptz | NO | now() |  |
 | `updated_at` | timestamptz | NO | now() |  |
+| `manages_patient` | boolean | NO | false | true: this caregiver manages a dependent (a patient without an account): sees all data and writes it (fn_can_access 'write'). |
 
 - **Primary key:** `(id)`
 - **Foreign key:** `(invited_by) REFERENCES users(id) ON DELETE SET NULL`
@@ -174,10 +202,72 @@ Patient-controlled sharing (POST /share, DELETE /revoke). Per-permission flags; 
 - **Foreign key:** `(patient_id) REFERENCES patient_profiles(user_id) ON DELETE CASCADE`
 - **Check:** `(member_role IN ('CLINICIAN', 'CAREGIVER'))`
 - **Check:** `(status IN ('PENDING', 'ACTIVE', 'REVOKED', 'DECLINED'))`
+- **Check:** `(((NOT manages_patient) OR ((member_role) = 'CAREGIVER')))`
+- **Check:** `(((NOT manages_patient) OR (expires_at IS NULL)))`
 - **Check:** `((patient_id <> member_id))`
+- **Index:** `INDEX ix_care_managed_by ON public.care_relationships USING btree (member_id) WHERE (manages_patient AND ((status)::text = 'ACTIVE'::text))`
 - **Index:** `INDEX ix_care_member ON public.care_relationships USING btree (member_id, status)`
 - **Index:** `INDEX ix_care_patient ON public.care_relationships USING btree (patient_id, status)`
+- **Index:** `UNIQUE INDEX ux_care_one_manager ON public.care_relationships USING btree (patient_id) WHERE (manages_patient AND ((status)::text = ANY ((ARRAY['PENDING'::character varying, 'ACTIVE'::character varying])::text[])))`
 - **Index:** `UNIQUE INDEX ux_care_open_pair ON public.care_relationships USING btree (patient_id, member_id) WHERE ((status)::text = ANY ((ARRAY['PENDING'::character varying, 'ACTIVE'::character varying])::text[]))`
+
+<a id="publicclinical_events"></a>
+### public.clinical_events (table)
+
+Serious diabetes events: severe hypoglycemia, DKA, HHS, emergency visits and hospital stays.
+
+| Column | Type | Null | Default | Description |
+|---|---|---|---|---|
+| `id` | bigint (identity) | NO |  |  |
+| `patient_id` | bigint | NO |  |  |
+| `event_type` | varchar(30) | NO |  | Olay türü: ağır hipoglisemi, DKA (diyabetik ketoasidoz), HHS (hiperosmolar hiperglisemik durum), acil başvuru, yatış. |
+| `occurred_at` | timestamptz | NO |  |  |
+| `ended_at` | timestamptz | yes |  |  |
+| `required_assistance` | boolean | NO | false | Başka birinin yardımına ihtiyaç duyuldu mu (ağır hipoglisemi tanımı). |
+| `glucose_value_mgdl` | integer | yes |  | Olay sırasındaki kan şekeri, mg/dL (biliniyorsa). |
+| `hospital_name` | varchar(150) | yes |  |  |
+| `notes` | text | yes |  |  |
+| `source` | varchar(20) | NO | 'MANUAL'::character varying |  |
+| `entered_by` | bigint | yes |  |  |
+| `client_uuid` | uuid | yes |  |  |
+| `deleted_at` | timestamptz | yes |  |  |
+| `created_at` | timestamptz | NO | now() |  |
+| `updated_at` | timestamptz | NO | now() |  |
+
+- **Primary key:** `(id)`
+- **Foreign key:** `(entered_by) REFERENCES users(id) ON DELETE SET NULL`
+- **Foreign key:** `(patient_id) REFERENCES patient_profiles(user_id) ON DELETE CASCADE`
+- **Check:** `(((ended_at IS NULL) OR (ended_at >= occurred_at)))`
+- **Check:** `(event_type IN ('SEVERE_HYPOGLYCEMIA', 'DKA', 'HHS', 'ER_VISIT', 'HOSPITALIZATION', 'OTHER'))`
+- **Check:** `(((glucose_value_mgdl >= 10) AND (glucose_value_mgdl <= 1500)))`
+- **Check:** `(source IN ('MANUAL', 'CLINICIAN'))`
+- **Index:** `INDEX ix_clinical_events_patient_time ON public.clinical_events USING btree (patient_id, occurred_at DESC)`
+- **Index:** `UNIQUE INDEX ux_clinical_events_client_uuid ON public.clinical_events USING btree (patient_id, client_uuid) WHERE (client_uuid IS NOT NULL)`
+
+<a id="publicclinical_notes"></a>
+### public.clinical_notes (table)
+
+Visit notes written by the clinician; the patient can read their own.
+
+| Column | Type | Null | Default | Description |
+|---|---|---|---|---|
+| `id` | bigint (identity) | NO |  |  |
+| `patient_id` | bigint | NO |  |  |
+| `clinician_id` | bigint | yes |  |  |
+| `visit_date` | date | NO | CURRENT_DATE |  |
+| `note_type` | varchar(20) | NO |  | Görüşme şekli: yüz yüze, telefon veya uzaktan değerlendirme. |
+| `note` | text | NO |  |  |
+| `next_visit_date` | date | yes |  | Planlanan bir sonraki kontrol tarihi. |
+| `created_at` | timestamptz | NO | now() |  |
+| `updated_at` | timestamptz | NO | now() |  |
+| `deleted_at` | timestamptz | yes |  | Soft delete; deleted notes are ignored by the clinical summary. |
+
+- **Primary key:** `(id)`
+- **Foreign key:** `(clinician_id) REFERENCES clinician_profiles(user_id) ON DELETE SET NULL`
+- **Foreign key:** `(patient_id) REFERENCES patient_profiles(user_id) ON DELETE CASCADE`
+- **Check:** `(((next_visit_date IS NULL) OR (next_visit_date >= visit_date)))`
+- **Check:** `(note_type IN ('IN_PERSON', 'PHONE', 'REMOTE_REVIEW'))`
+- **Index:** `INDEX ix_clinical_notes_patient_date ON public.clinical_notes USING btree (patient_id, visit_date DESC)`
 
 <a id="publicclinician_profiles"></a>
 ### public.clinician_profiles (table)
@@ -243,6 +333,26 @@ DOCTOR table of the report: one row per clinician user.
 - **Check:** `(platform IN ('ANDROID', 'IOS', 'WEB'))`
 - **Index:** `UNIQUE INDEX device_tokens_token_key ON public.device_tokens USING btree (token)`
 - **Index:** `INDEX ix_device_tokens_user ON public.device_tokens USING btree (user_id) WHERE is_active`
+
+<a id="publicflyway_schema_history"></a>
+### public.flyway_schema_history (table)
+
+| Column | Type | Null | Default | Description |
+|---|---|---|---|---|
+| `installed_rank` | integer | NO |  |  |
+| `version` | varchar(50) | yes |  |  |
+| `description` | varchar(200) | NO |  |  |
+| `type` | varchar(20) | NO |  |  |
+| `script` | varchar(1000) | NO |  |  |
+| `checksum` | integer | yes |  |  |
+| `installed_by` | varchar(100) | NO |  |  |
+| `installed_on` | timestamp | NO | now() |  |
+| `execution_time` | integer | NO |  |  |
+| `success` | boolean | NO |  |  |
+
+- **Primary key:** `(installed_rank)`
+- **Index:** `UNIQUE INDEX flyway_schema_history_pk ON public.flyway_schema_history USING btree (installed_rank)`
+- **Index:** `INDEX flyway_schema_history_s_idx ON public.flyway_schema_history USING btree (success)`
 
 <a id="publicfood_catalog"></a>
 ### public.food_catalog (table)
@@ -332,13 +442,13 @@ Insulin doses in units (report HEALTH_DATA.insulin_dose, INT there, numeric here
 <a id="publiclab_results"></a>
 ### public.lab_results (table)
 
-Laboratory values entered by the patient or a clinician: HbA1c, fasting / post-meal glucose, blood ketones.
+Laboratory values entered by the patient or a clinician; test_type references lab_test_types.
 
 | Column | Type | Null | Default | Description |
 |---|---|---|---|---|
 | `id` | bigint (identity) | NO |  |  |
 | `patient_id` | bigint | NO |  |  |
-| `test_type` | varchar(30) | NO |  |  |
+| `test_type` | varchar(40) | NO |  |  |
 | `value` | numeric(8,2) | NO |  |  |
 | `unit` | varchar(20) | NO |  | '%' (HbA1c, NGSP), 'mg/dL', 'mmol/L' |
 | `taken_at` | timestamptz | NO |  |  |
@@ -347,14 +457,38 @@ Laboratory values entered by the patient or a clinician: HbA1c, fasting / post-m
 | `notes` | text | yes |  |  |
 | `created_at` | timestamptz | NO | now() |  |
 | `updated_at` | timestamptz | NO | now() |  |
+| `client_uuid` | uuid | yes |  |  |
+| `deleted_at` | timestamptz | yes |  | Soft delete (mobile sync); deleted rows are ignored by v_latest_lab_results. |
 
 - **Primary key:** `(id)`
+- **Foreign key:** `(test_type) REFERENCES lab_test_types(code)`
 - **Foreign key:** `(entered_by) REFERENCES users(id) ON DELETE SET NULL`
 - **Foreign key:** `(patient_id) REFERENCES patient_profiles(user_id) ON DELETE CASCADE`
 - **Check:** `(source IN ('MANUAL', 'CLINICIAN', 'LAB_IMPORT'))`
-- **Check:** `(test_type IN ('HBA1C', 'FASTING_GLUCOSE', 'POSTPRANDIAL_GLUCOSE_2H', 'BLOOD_KETONE', 'OTHER'))`
 - **Check:** `((value >= (0)))`
 - **Index:** `INDEX ix_lab_results_patient_type_time ON public.lab_results USING btree (patient_id, test_type, taken_at DESC)`
+- **Index:** `UNIQUE INDEX ux_lab_results_client_uuid ON public.lab_results USING btree (patient_id, client_uuid) WHERE (client_uuid IS NOT NULL)`
+
+<a id="publiclab_test_types"></a>
+### public.lab_test_types (table)
+
+Catalogue of lab tests with a typical unit and an adult target range (a general guide; the lab's own reference range and the clinician's advice come first).
+
+| Column | Type | Null | Default | Description |
+|---|---|---|---|---|
+| `code` | varchar(40) | NO |  |  |
+| `display_name_tr` | varchar(100) | NO |  |  |
+| `display_name_en` | varchar(100) | NO |  |  |
+| `category` | varchar(20) | NO |  |  |
+| `default_unit` | varchar(20) | NO |  |  |
+| `target_min` | numeric(8,2) | yes |  |  |
+| `target_max` | numeric(8,2) | yes |  |  |
+| `target_note` | text | yes |  |  |
+| `sort_order` | smallint | NO |  |  |
+
+- **Primary key:** `(code)`
+- **Check:** `(((target_min IS NULL) OR (target_max IS NULL) OR (target_min <= target_max)))`
+- **Check:** `(category IN ('GLYCEMIC', 'LIPID', 'KIDNEY', 'LIVER', 'ELECTROLYTE', 'THYROID', 'VITAMIN', 'BLOOD', 'URINE', 'KETONE', 'DIAGNOSTIC', 'OTHER'))`
 
 <a id="publicmeal_log_items"></a>
 ### public.meal_log_items (table)
@@ -521,6 +655,38 @@ The patient's regular medication list (insulin and oral agents).
 - **Index:** `INDEX ix_password_reset_user ON public.password_reset_tokens USING btree (user_id)`
 - **Index:** `UNIQUE INDEX password_reset_tokens_token_hash_key ON public.password_reset_tokens USING btree (token_hash)`
 
+<a id="publicpatient_conditions"></a>
+### public.patient_conditions (table)
+
+Comorbidities, allergies and family history; condition_code is optional (allergies have none).
+
+| Column | Type | Null | Default | Description |
+|---|---|---|---|---|
+| `id` | bigint (identity) | NO |  |  |
+| `patient_id` | bigint | NO |  |  |
+| `kind` | varchar(20) | NO |  | Kayıt türü: eşlik eden hastalık, alerji veya aile öyküsü. |
+| `condition_code` | varchar(30) | yes |  | Standart hastalık kodu (hipertansiyon, KBH, KAH vb.); alerjide boş olabilir. |
+| `name` | varchar(150) | NO |  | Hastalığın veya alerjenin serbest metin adı. |
+| `status` | varchar(20) | NO | 'ACTIVE'::character varying |  |
+| `since_date` | date | yes |  |  |
+| `notes` | text | yes |  |  |
+| `entered_by` | bigint | yes |  |  |
+| `created_at` | timestamptz | NO | now() |  |
+| `updated_at` | timestamptz | NO | now() |  |
+| `client_uuid` | uuid | yes |  |  |
+| `deleted_at` | timestamptz | yes |  | Soft delete (mobile sync); deleted rows are ignored by the clinical summary. |
+| `source` | varchar(20) | NO | 'MANUAL'::character varying | Kaydı kim girdi: hasta (MANUAL) veya doktor (CLINICIAN). |
+
+- **Primary key:** `(id)`
+- **Foreign key:** `(entered_by) REFERENCES users(id) ON DELETE SET NULL`
+- **Foreign key:** `(patient_id) REFERENCES patient_profiles(user_id) ON DELETE CASCADE`
+- **Check:** `(condition_code IN ('HYPERTENSION', 'DYSLIPIDEMIA', 'CKD', 'CAD', 'HEART_FAILURE', 'STROKE', 'OBESITY', 'NAFLD', 'DEPRESSION', 'RETINOPATHY', 'NEUROPATHY', 'NEPHROPATHY', 'DIABETES', 'OTHER'))`
+- **Check:** `(kind IN ('COMORBIDITY', 'ALLERGY', 'FAMILY_HISTORY'))`
+- **Check:** `(source IN ('MANUAL', 'CLINICIAN'))`
+- **Check:** `(status IN ('ACTIVE', 'RESOLVED'))`
+- **Index:** `INDEX ix_patient_conditions_patient ON public.patient_conditions USING btree (patient_id, created_at DESC)`
+- **Index:** `UNIQUE INDEX ux_patient_conditions_client_uuid ON public.patient_conditions USING btree (patient_id, client_uuid) WHERE (client_uuid IS NOT NULL)`
+
 <a id="publicpatient_profiles"></a>
 ### public.patient_profiles (table)
 
@@ -530,8 +696,6 @@ PATIENT table of the report: one row per patient user (diabetes type, targets, a
 |---|---|---|---|---|
 | `user_id` | bigint | NO |  |  |
 | `diabetes_type` | varchar(20) | NO |  |  |
-| `date_of_birth` | date | yes |  |  |
-| `sex` | varchar(10) | yes |  |  |
 | `height_cm` | numeric(5,1) | yes |  |  |
 | `weight_kg` | numeric(5,1) | yes |  |  |
 | `diagnosis_year` | smallint | yes |  |  |
@@ -547,15 +711,19 @@ PATIENT table of the report: one row per patient user (diabetes type, targets, a
 | `research_patient_id` | varchar(30) | yes |  | provenance of demo patients (research.patients.patient_id) |
 | `created_at` | timestamptz | NO | now() |  |
 | `updated_at` | timestamptz | NO | now() |  |
+| `smoking_status` | varchar(20) | yes |  | Sigara kullanımı: hiç içmemiş, bırakmış, halen içiyor. |
+| `alcohol_use` | varchar(20) | yes |  | Alkol kullanımı: yok, ara sıra, düzenli. |
+| `hypoglycemia_unawareness` | boolean | NO | false | Hipoglisemi farkındalığı kaybı: düşük şekerin belirtilerini hissetmeme. |
 
 - **Primary key:** `(user_id)`
 - **Foreign key:** `(user_id) REFERENCES users(id) ON DELETE CASCADE`
 - **Check:** `(((urgent_low_mgdl <= hypo_threshold_mgdl) AND (hypo_threshold_mgdl < hyper_threshold_mgdl) AND (hyper_threshold_mgdl <= urgent_high_mgdl)))`
 - **Check:** `((target_min_mgdl < target_max_mgdl))`
+- **Check:** `(alcohol_use IN ('NONE', 'OCCASIONAL', 'REGULAR'))`
 - **Check:** `(diabetes_type IN ('TYPE_1', 'TYPE_2', 'GESTATIONAL', 'OTHER'))`
 - **Check:** `(((diagnosis_year >= 1900) AND (diagnosis_year <= 2100)))`
 - **Check:** `(((height_cm >= (30)) AND (height_cm <= (260))))`
-- **Check:** `(sex IN ('FEMALE', 'MALE', 'OTHER'))`
+- **Check:** `(smoking_status IN ('NEVER', 'FORMER', 'CURRENT'))`
 - **Check:** `(therapy_type IN ('MDI', 'PUMP', 'ORAL', 'DIET', 'MIXED', 'OTHER'))`
 - **Check:** `(((weight_kg >= (2)) AND (weight_kg <= (500))))`
 
@@ -684,6 +852,39 @@ Reminder definitions (planned Reminder table of the report). Occurrences and mis
 - **Check:** `(status IN ('PENDING', 'READY', 'FAILED'))`
 - **Index:** `INDEX ix_reports_patient ON public.reports USING btree (patient_id, created_at DESC)`
 
+<a id="publicscreenings"></a>
+### public.screenings (table)
+
+Periodic complication screenings (eye, foot, nerve, cardiovascular) with the date the next one is due.
+
+| Column | Type | Null | Default | Description |
+|---|---|---|---|---|
+| `id` | bigint (identity) | NO |  |  |
+| `patient_id` | bigint | NO |  |  |
+| `screening_type` | varchar(30) | NO |  | Tarama türü: göz dibi (retinopati), ayak muayenesi, nöropati, kardiyovasküler. |
+| `performed_on` | date | NO |  |  |
+| `result` | varchar(20) | NO |  |  |
+| `findings` | text | yes |  |  |
+| `next_due_on` | date | yes |  | Bir sonraki taramanın planlanan tarihi; geçmişse tarama gecikmiş sayılır. |
+| `performed_by_name` | varchar(100) | yes |  | Taramayı yapan hekim veya kurumun adı (serbest metin). |
+| `source` | varchar(20) | NO | 'MANUAL'::character varying |  |
+| `entered_by` | bigint | yes |  |  |
+| `notes` | text | yes |  |  |
+| `created_at` | timestamptz | NO | now() |  |
+| `updated_at` | timestamptz | NO | now() |  |
+| `client_uuid` | uuid | yes |  |  |
+| `deleted_at` | timestamptz | yes |  | Soft delete (mobile sync); deleted rows are ignored by the clinical summary. |
+
+- **Primary key:** `(id)`
+- **Foreign key:** `(entered_by) REFERENCES users(id) ON DELETE SET NULL`
+- **Foreign key:** `(patient_id) REFERENCES patient_profiles(user_id) ON DELETE CASCADE`
+- **Check:** `(((next_due_on IS NULL) OR (next_due_on >= performed_on)))`
+- **Check:** `(result IN ('NORMAL', 'ABNORMAL', 'NEEDS_FOLLOW_UP'))`
+- **Check:** `(screening_type IN ('EYE_RETINOPATHY', 'FOOT_EXAM', 'NEUROPATHY', 'CARDIOVASCULAR', 'OTHER'))`
+- **Check:** `(source IN ('MANUAL', 'CLINICIAN'))`
+- **Index:** `INDEX ix_screenings_patient_date ON public.screenings USING btree (patient_id, performed_on DESC)`
+- **Index:** `UNIQUE INDEX ux_screenings_client_uuid ON public.screenings USING btree (patient_id, client_uuid) WHERE (client_uuid IS NOT NULL)`
+
 <a id="publicsymptom_logs"></a>
 ### public.symptom_logs (table)
 
@@ -725,14 +926,22 @@ TREATMENT_PLAN table of the report.
 | `is_active` | boolean | NO | true |  |
 | `created_at` | timestamptz | NO | now() |  |
 | `updated_at` | timestamptz | NO | now() |  |
+| `target_hba1c_pct` | numeric(3,1) | yes |  | Hastaya özel HbA1c hedefi (%). |
+| `carb_ratio_g_per_unit` | numeric(5,1) | yes |  | 1 ünite insülinin karşıladığı karbonhidrat (g). |
+| `correction_factor_mgdl_per_unit` | numeric(5,1) | yes |  | 1 ünite insülinin düşürdüğü kan şekeri (mg/dL), düzeltme faktörü. |
+| `basal_units_per_day` | numeric(6,2) | yes |  | Günlük toplam bazal insülin dozu (ünite). |
 
 - **Primary key:** `(id)`
 - **Foreign key:** `(clinician_id) REFERENCES clinician_profiles(user_id) ON DELETE SET NULL`
 - **Foreign key:** `(patient_id) REFERENCES patient_profiles(user_id) ON DELETE CASCADE`
 - **Check:** `(((end_date IS NULL) OR (end_date >= start_date)))`
 - **Check:** `(((target_glucose_min IS NULL) OR (target_glucose_max IS NULL) OR (target_glucose_min < target_glucose_max)))`
+- **Check:** `(((basal_units_per_day >= (0)) AND (basal_units_per_day <= (300))))`
+- **Check:** `(((carb_ratio_g_per_unit >= (1)) AND (carb_ratio_g_per_unit <= (150))))`
+- **Check:** `(((correction_factor_mgdl_per_unit >= (5)) AND (correction_factor_mgdl_per_unit <= (500))))`
 - **Check:** `(((target_glucose_max >= 40) AND (target_glucose_max <= 400)))`
 - **Check:** `(((target_glucose_min >= 40) AND (target_glucose_min <= 400)))`
+- **Check:** `(((target_hba1c_pct >= (5)) AND (target_hba1c_pct <= (12))))`
 - **Index:** `INDEX ix_treatment_plans_patient ON public.treatment_plans USING btree (patient_id, is_active)`
 
 <a id="publicuser_settings"></a>
@@ -764,10 +973,9 @@ Every account (patient, clinician, caregiver, admin). Role-specific data lives i
 | Column | Type | Null | Default | Description |
 |---|---|---|---|---|
 | `id` | bigint (identity) | NO |  |  |
-| `email` | varchar(150) | NO |  |  |
-| `password_hash` | varchar(255) | NO |  | bcrypt ($2a$/$2b$), written by the backend only |
+| `email` | varchar(150) | yes |  | Login email (unique, case-insensitive). NULL only for a dependent (a patient without an account, managed by a caregiver). |
+| `password_hash` | varchar(255) | yes |  | bcrypt, written by the backend only. NULL exactly when email is NULL: a dependent, who can never log in. |
 | `role` | varchar(20) | NO |  |  |
-| `full_name` | varchar(100) | NO |  |  |
 | `phone` | varchar(30) | yes |  |  |
 | `is_active` | boolean | NO | true | false = deactivated (soft delete); never hard-delete health data owners |
 | `is_demo` | boolean | NO | false | true for the seeded demo accounts |
@@ -779,12 +987,60 @@ Every account (patient, clinician, caregiver, admin). Role-specific data lives i
 | `last_login_at` | timestamptz | yes |  |  |
 | `created_at` | timestamptz | NO | now() |  |
 | `updated_at` | timestamptz | NO | now() |  |
+| `first_name` | varchar(50) | NO |  | First name(s), required. |
+| `last_name` | varchar(50) | NO |  | Last name, required. |
+| `date_of_birth` | date | yes |  | Required at registration; self-registration needs age >= 16 (checked by the backend). NULL only for accounts created before V2. |
+| `gender` | varchar(10) | yes |  | FEMALE, MALE or OTHER. Required at registration; NULL only for accounts created before V2. |
+| `full_name` | varchar(101) | yes | (((first_name)::text \|\| ' '::text) \|\| (last_name)::text) | Generated: first_name \|\| ' ' \|\| last_name. Read-only. |
 
 - **Primary key:** `(id)`
+- **Check:** `(((email IS NOT NULL) OR ((role) = 'PATIENT')))`
+- **Check:** `(((email IS NULL) = (password_hash IS NULL)))`
 - **Check:** `((failed_login_attempts >= 0))`
+- **Check:** `((btrim((first_name)) <> ''))`
+- **Check:** `(gender IN ('FEMALE', 'MALE', 'OTHER'))`
+- **Check:** `((btrim((last_name)) <> ''))`
 - **Check:** `(role IN ('PATIENT', 'CLINICIAN', 'CAREGIVER', 'ADMIN'))`
 - **Index:** `INDEX ix_users_role ON public.users USING btree (role)`
 - **Index:** `UNIQUE INDEX ux_users_email_lower ON public.users USING btree (lower((email)::text))`
+
+<a id="publicvital_signs"></a>
+### public.vital_signs (table)
+
+Blood pressure, heart rate, weight and waist measurements; BMI is not stored, it is computed from the profile height.
+
+| Column | Type | Null | Default | Description |
+|---|---|---|---|---|
+| `id` | bigint (identity) | NO |  |  |
+| `patient_id` | bigint | NO |  |  |
+| `measured_at` | timestamptz | NO |  |  |
+| `systolic_mmhg` | smallint | yes |  | Büyük tansiyon (sistolik), mmHg; diastolik ile birlikte girilir ve ondan büyük olmalıdır. |
+| `diastolic_mmhg` | smallint | yes |  | Küçük tansiyon (diastolik), mmHg. |
+| `heart_rate_bpm` | smallint | yes |  | Nabız, dakikadaki atım sayısı. |
+| `weight_kg` | numeric(5,1) | yes |  | Vücut ağırlığı, kg. |
+| `waist_cm` | numeric(5,1) | yes |  | Bel çevresi, cm. |
+| `source` | varchar(20) | NO | 'MANUAL'::character varying |  |
+| `entered_by` | bigint | yes |  |  |
+| `notes` | text | yes |  |  |
+| `client_uuid` | uuid | yes |  |  |
+| `deleted_at` | timestamptz | yes |  |  |
+| `created_at` | timestamptz | NO | now() |  |
+| `updated_at` | timestamptz | NO | now() |  |
+
+- **Primary key:** `(id)`
+- **Foreign key:** `(entered_by) REFERENCES users(id) ON DELETE SET NULL`
+- **Foreign key:** `(patient_id) REFERENCES patient_profiles(user_id) ON DELETE CASCADE`
+- **Check:** `(((systolic_mmhg IS NOT NULL) OR (diastolic_mmhg IS NOT NULL) OR (heart_rate_bpm IS NOT NULL) OR (weight_kg IS NOT NULL) OR (waist_cm IS NOT NULL)))`
+- **Check:** `((systolic_mmhg > diastolic_mmhg))`
+- **Check:** `(((systolic_mmhg IS NULL) = (diastolic_mmhg IS NULL)))`
+- **Check:** `(((diastolic_mmhg >= 30) AND (diastolic_mmhg <= 200)))`
+- **Check:** `(((heart_rate_bpm >= 20) AND (heart_rate_bpm <= 260)))`
+- **Check:** `(source IN ('MANUAL', 'CLINICIAN', 'DEVICE'))`
+- **Check:** `(((systolic_mmhg >= 50) AND (systolic_mmhg <= 300)))`
+- **Check:** `(((waist_cm >= (20)) AND (waist_cm <= (300))))`
+- **Check:** `(((weight_kg >= (2)) AND (weight_kg <= (500))))`
+- **Index:** `INDEX ix_vital_signs_patient_time ON public.vital_signs USING btree (patient_id, measured_at DESC)`
+- **Index:** `UNIQUE INDEX ux_vital_signs_client_uuid ON public.vital_signs USING btree (patient_id, client_uuid) WHERE (client_uuid IS NOT NULL)`
 
 <a id="publicwearable_samples"></a>
 ### public.wearable_samples (table)
@@ -812,15 +1068,13 @@ Wearable integration data (Fitbit-style 5-minute samples).
 <a id="publicv_care_team"></a>
 ### public.v_care_team (view)
 
-Sharing list for both directions: a patient's care team, or a clinician's / caregiver's patients.
-
 | Column | Type | Null | Default | Description |
 |---|---|---|---|---|
 | `relationship_id` | bigint | yes |  |  |
 | `patient_id` | bigint | yes |  |  |
-| `patient_name` | varchar(100) | yes |  |  |
+| `patient_name` | varchar(101) | yes |  |  |
 | `member_id` | bigint | yes |  |  |
-| `member_name` | varchar(100) | yes |  |  |
+| `member_name` | varchar(101) | yes |  |  |
 | `member_email` | varchar(150) | yes |  |  |
 | `member_role` | varchar(20) | yes |  |  |
 | `status` | varchar(20) | yes |  |  |
@@ -874,6 +1128,26 @@ Daily glucose statistics per patient (day in the user's time zone). Always filte
 | `tbr_pct` | numeric | yes |  |  |
 | `tar_pct` | numeric | yes |  |  |
 
+<a id="publicv_glucose_metrics_14d"></a>
+### public.v_glucose_metrics_14d (view)
+
+Last 14 days of glucose readings with the international consensus limits (54, 70, 180, 250 mg/dL). Only patients with at least one reading have a row. GMI = 3.31 + 0.02392 x mean.
+
+| Column | Type | Null | Default | Description |
+|---|---|---|---|---|
+| `patient_id` | bigint | yes |  |  |
+| `readings` | bigint | yes |  |  |
+| `days_with_data` | bigint | yes |  |  |
+| `mean_mgdl` | numeric(6,1) | yes |  |  |
+| `sd_mgdl` | numeric(6,1) | yes |  |  |
+| `cv_pct` | numeric(5,1) | yes |  | Variability: standard deviation / mean (%). Only meaningful with enough data (see readings and days_with_data); the usual target is 36 % or lower. |
+| `gmi_pct` | numeric(4,1) | yes |  | GMI (%) = 3.31 + 0.02392 x mean. Only meaningful with enough data: normally about 14 days of CGM. Check readings and days_with_data before showing it. |
+| `pct_below_54` | numeric(5,1) | yes |  | ölçümlerin yüzdesi (CGM'de zamanın yüzdesine yakındır): 54 mg/dL altı (düzey 2 hipoglisemi). |
+| `pct_below_70` | numeric(5,1) | yes |  | ölçümlerin yüzdesi (CGM'de zamanın yüzdesine yakındır): 70 mg/dL altı, 54 altı dahil. |
+| `pct_in_range_70_180` | numeric(5,1) | yes |  | ölçümlerin yüzdesi (CGM'de zamanın yüzdesine yakındır): 70-180 mg/dL arası, uçlar dahil (hedef aralıkta). |
+| `pct_above_180` | numeric(5,1) | yes |  | ölçümlerin yüzdesi (CGM'de zamanın yüzdesine yakındır): 180 mg/dL üstü, 250 üstü dahil. |
+| `pct_above_250` | numeric(5,1) | yes |  | ölçümlerin yüzdesi (CGM'de zamanın yüzdesine yakındır): 250 mg/dL üstü (düzey 2 hiperglisemi). |
+
 <a id="publicv_latest_glucose"></a>
 ### public.v_latest_glucose (view)
 
@@ -884,6 +1158,23 @@ Daily glucose statistics per patient (day in the user's time zone). Always filte
 | `glucose_value` | integer | yes |  |  |
 | `measurement_time` | timestamptz | yes |  |  |
 | `source` | varchar(20) | yes |  |  |
+
+<a id="publicv_latest_lab_results"></a>
+### public.v_latest_lab_results (view)
+
+Most recent lab result per patient and test type, with the catalogue target range; out_of_target is NULL when the test has no target or the result is in another unit than the catalogue's. Soft-deleted results are ignored.
+
+| Column | Type | Null | Default | Description |
+|---|---|---|---|---|
+| `patient_id` | bigint | yes |  |  |
+| `test_type` | varchar(40) | yes |  |  |
+| `display_name_tr` | varchar(100) | yes |  |  |
+| `value` | numeric(8,2) | yes |  |  |
+| `unit` | varchar(20) | yes |  |  |
+| `taken_at` | timestamptz | yes |  |  |
+| `target_min` | numeric(8,2) | yes |  |  |
+| `target_max` | numeric(8,2) | yes |  |  |
+| `out_of_target` | boolean | yes |  | Compared with the catalogue's general adult target, not the patient's own target (treatment_plans.target_hba1c_pct). NULL when the test has no target or the stored unit differs from lab_test_types.default_unit. |
 
 <a id="publicv_logbook"></a>
 ### public.v_logbook (view)
@@ -900,21 +1191,41 @@ Union of all patient log tables ordered by event_time (ORDER BY is left to the q
 | `detail` | varchar | yes |  |  |
 | `value` | numeric | yes |  |  |
 
+<a id="publicv_patient_clinical_summary"></a>
+### public.v_patient_clinical_summary (view)
+
+One row per patient: last blood pressure and weight, BMI (latest vitals weight, else profile weight, with profile height), overdue screenings (latest per type), last serious event, active conditions and the next planned visit from the latest clinical note. Soft-deleted rows are ignored.
+
+| Column | Type | Null | Default | Description |
+|---|---|---|---|---|
+| `patient_id` | bigint | yes |  |  |
+| `last_systolic_mmhg` | smallint | yes |  |  |
+| `last_diastolic_mmhg` | smallint | yes |  |  |
+| `last_bp_at` | timestamptz | yes |  |  |
+| `last_weight_kg` | numeric(5,1) | yes |  |  |
+| `last_weight_at` | timestamptz | yes |  |  |
+| `bmi` | numeric | yes |  |  |
+| `overdue_screenings` | integer | yes |  |  |
+| `last_serious_event_at` | timestamptz | yes |  |  |
+| `last_serious_event_type` | varchar(30) | yes |  |  |
+| `active_conditions` | integer | yes |  |  |
+| `next_visit_date` | date | yes |  |  |
+
 <a id="publicv_patient_overview"></a>
 ### public.v_patient_overview (view)
-
-One row per patient: profile, BMI, latest glucose, open alert count (dashboard header).
 
 | Column | Type | Null | Default | Description |
 |---|---|---|---|---|
 | `patient_id` | bigint | yes |  |  |
 | `email` | varchar(150) | yes |  |  |
-| `full_name` | varchar(100) | yes |  |  |
+| `full_name` | varchar(101) | yes |  |  |
+| `first_name` | varchar(50) | yes |  |  |
+| `last_name` | varchar(50) | yes |  |  |
 | `is_active` | boolean | yes |  |  |
 | `is_demo` | boolean | yes |  |  |
 | `diabetes_type` | varchar(20) | yes |  |  |
 | `therapy_type` | varchar(20) | yes |  |  |
-| `sex` | varchar(10) | yes |  |  |
+| `gender` | varchar(10) | yes |  |  |
 | `age_years` | integer | yes |  |  |
 | `height_cm` | numeric(5,1) | yes |  |  |
 | `weight_kg` | numeric(5,1) | yes |  |  |
@@ -1263,7 +1574,7 @@ Flat convenience table: one row per patient/timestamp with glucose, meal, insuli
 | Function | Arguments | Returns | Description |
 |---|---|---|---|
 | `demo_import_research_patient` | `p_user_id bigint, p_research_id text, p_days integer DEFAULT 90, p_shift boolean DEFAULT true` | `jsonb` | Demo/dev helper: copies recent research.* data of one open-dataset patient into a patient user's log tables. |
-| `fn_can_access` | `p_viewer bigint, p_patient bigint, p_permission text DEFAULT 'glucose'::text` | `boolean` | Authorisation helper: patient itself, or clinician/caregiver with an ACTIVE care relationship that grants the permission. |
+| `fn_can_access` | `p_viewer bigint, p_patient bigint, p_permission text DEFAULT 'glucose'::text` | `boolean` | Authorisation helper: patient itself, or clinician/caregiver with an ACTIVE, not expired care relationship that grants the permission, both accounts active. A managing caregiver (manages_patient) has every view permission and 'write'. 'clinical_write' (clinical follow-up data): the managing caregiver, or a clinician who may view reports. |
 | `fn_glucose_alert_type` | `p_patient bigint, p_value numeric` | `text` | Returns URGENT_LOW / LOW / HIGH / URGENT_HIGH or NULL for a reading. Alert creation itself is left to the backend. |
 | `fn_glucose_stats` | `p_patient bigint, p_from timestamp with time zone, p_to timestamp with time zone` | `TABLE(n_readings bigint, mean_mgdl numeric, sd_mgdl numeric, cv_pct numeric, gmi_pct numeric, min_mgdl integer, max_mgdl integer, tir_pct numeric, tbr_pct numeric, tbr_severe_pct numeric, tar_pct numeric, tar_severe_pct numeric)` | Mean, SD, CV, GMI, min/max and time in/below/above range for one patient and period. |
 | `fn_glucose_summary` | `p_patient bigint, p_from timestamp with time zone, p_to timestamp with time zone` | `jsonb` | fn_glucose_stats as jsonb: store it in reports.summary. |

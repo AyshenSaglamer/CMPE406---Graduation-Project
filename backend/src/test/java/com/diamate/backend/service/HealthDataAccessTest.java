@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.Arrays;
@@ -24,6 +25,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import com.diamate.backend.exception.NotRecordOwnerException;
 import com.diamate.backend.exception.ResourceNotFoundException;
 import com.diamate.backend.repository.PatientAccessRepository;
 
@@ -59,16 +61,25 @@ class HealthDataAccessTest {
     @Test
     void eachDataTypeIsSharedByTheExpectedPermission() {
         // Pinned on purpose: changing a mapping changes who can see what, so it must be a deliberate change.
-        Map<PatientDataType, String> expected = Map.of(
-                PatientDataType.OVERVIEW, "glucose",
-                PatientDataType.GLUCOSE_LOGS, "glucose",
-                PatientDataType.INSULIN_LOGS, "medications",
-                PatientDataType.MEAL_LOGS, "meals",
-                PatientDataType.ACTIVITY_LOGS, "activity",
-                PatientDataType.ALERTS, "alerts",
-                PatientDataType.REPORTS, "reports",
-                PatientDataType.REMINDERS, "medications",
-                PatientDataType.RECOMMENDATIONS, "recommend");
+        Map<PatientDataType, String> expected = Map.ofEntries(
+                Map.entry(PatientDataType.OVERVIEW, "glucose"),
+                Map.entry(PatientDataType.GLUCOSE_LOGS, "glucose"),
+                Map.entry(PatientDataType.INSULIN_LOGS, "medications"),
+                Map.entry(PatientDataType.MEAL_LOGS, "meals"),
+                Map.entry(PatientDataType.ACTIVITY_LOGS, "activity"),
+                Map.entry(PatientDataType.ALERTS, "alerts"),
+                Map.entry(PatientDataType.REPORTS, "reports"),
+                Map.entry(PatientDataType.REMINDERS, "medications"),
+                Map.entry(PatientDataType.CLINICAL, "reports"),
+                // One audit entity type per clinical resource (their ids come from different sequences).
+                Map.entry(PatientDataType.LAB_RESULTS, "reports"),
+                Map.entry(PatientDataType.VITAL_SIGNS, "reports"),
+                Map.entry(PatientDataType.SCREENINGS, "reports"),
+                Map.entry(PatientDataType.CLINICAL_EVENTS, "reports"),
+                Map.entry(PatientDataType.CONDITIONS, "reports"),
+                Map.entry(PatientDataType.CLINICAL_NOTES, "reports"),
+                Map.entry(PatientDataType.TREATMENT_PLANS, "reports"),
+                Map.entry(PatientDataType.RECOMMENDATIONS, "recommend"));
 
         Map<PatientDataType, String> actual = Arrays.stream(PatientDataType.values())
                 .collect(Collectors.toMap(type -> type, PatientDataType::permission));
@@ -134,6 +145,27 @@ class HealthDataAccessTest {
     }
 
     @Test
+    void includeIfAllowedAuditsOnlyAnIncludedPart() {
+        when(repository.canAccess(CLINICIAN, PATIENT, "meals")).thenReturn(true);
+        when(repository.canAccess(CLINICIAN, PATIENT, "activity")).thenReturn(false);
+
+        assertThat(access.includeIfAllowed(CLINICIAN, PATIENT, PatientDataType.MEAL_LOGS)).isTrue();
+        assertThat(access.includeIfAllowed(CLINICIAN, PATIENT, PatientDataType.ACTIVITY_LOGS)).isFalse();
+
+        verify(auditService).patientDataViewed(CLINICIAN, PATIENT, PatientDataType.MEAL_LOGS, true);
+        verifyNoMoreInteractions(auditService); // the left-out activities are not a refused read
+    }
+
+    @Test
+    void includeIfAllowedDoesNotAuditThePatientsOwnData() {
+        when(repository.canAccess(PATIENT, PATIENT, "meals")).thenReturn(true);
+
+        assertThat(access.includeIfAllowed(PATIENT, PATIENT, PatientDataType.MEAL_LOGS)).isTrue();
+
+        verifyNoInteractions(auditService);
+    }
+
+    @Test
     void thePatientMayWriteTheirOwnData() {
         assertThatCode(() -> access.checkCanWrite(PATIENT, PATIENT)).doesNotThrowAnyException();
         verifyNoInteractions(repository, auditService);
@@ -162,5 +194,87 @@ class HealthDataAccessTest {
 
         assertThatCode(() -> access.checkCanWrite(caregiver, PATIENT)).doesNotThrowAnyException();
         verifyNoInteractions(auditService);
+    }
+
+    @Test
+    void aClinicianOrCaregiverCannotWriteClinicalDataToTheirOwnId() {
+        // viewer == patient, but the account has no patient profile: the insert would fail on the foreign key (500).
+        when(repository.hasPatientProfile(CLINICIAN)).thenReturn(false);
+
+        assertThatThrownBy(() -> access.checkCanWriteClinical(CLINICIAN, CLINICIAN))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage("Patient not found");
+    }
+
+    @Test
+    void clinicalWriteUsesClinicalWritePermission() {
+        when(repository.canAccess(CLINICIAN, PATIENT, "clinical_write")).thenReturn(true);
+        when(repository.canAccess(OTHER_PATIENT, PATIENT, "clinical_write")).thenReturn(false);
+        when(repository.hasPatientProfile(PATIENT)).thenReturn(true);
+
+        assertThatCode(() -> access.checkCanWriteClinical(PATIENT, PATIENT)).doesNotThrowAnyException();
+        assertThatCode(() -> access.checkCanWriteClinical(CLINICIAN, PATIENT)).doesNotThrowAnyException();
+        assertThatThrownBy(() -> access.checkCanWriteClinical(OTHER_PATIENT, PATIENT))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage("Patient not found");
+        verify(repository, never()).canAccess(anyLong(), anyLong(), org.mockito.ArgumentMatchers.eq("write"));
+    }
+
+    @Test
+    void authorMayUpdateOwnRecord() {
+        assertThatCode(() -> access.checkCanChange(CLINICIAN, PATIENT, CLINICIAN, false)).doesNotThrowAnyException();
+        assertThatCode(() -> access.checkCanChange(PATIENT, PATIENT, PATIENT, false)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void otherUserGets403OnUpdate() {
+        assertThatThrownBy(() -> access.checkCanChange(PATIENT, PATIENT, CLINICIAN, false))
+                .isInstanceOf(NotRecordOwnerException.class)
+                .hasMessage("Only the person who entered this record can change it");
+        assertThatThrownBy(() -> access.checkCanChange(CLINICIAN, PATIENT, PATIENT, true))
+                .isInstanceOf(NotRecordOwnerException.class);
+    }
+
+    @Test
+    void nullAuthorOnlyPatientMayChange() {
+        assertThatCode(() -> access.checkCanChange(PATIENT, PATIENT, null, false)).doesNotThrowAnyException();
+        assertThatCode(() -> access.checkCanChange(PATIENT, PATIENT, null, true)).doesNotThrowAnyException();
+        assertThatThrownBy(() -> access.checkCanChange(CLINICIAN, PATIENT, null, false))
+                .isInstanceOf(NotRecordOwnerException.class);
+        assertThatThrownBy(() -> access.checkCanChange(CLINICIAN, PATIENT, null, true))
+                .isInstanceOf(NotRecordOwnerException.class);
+    }
+
+    @Test
+    void patientMayDeleteButNotUpdateOrphanedRecord() {
+        // The author lost clinical write access (relationship ended): the patient may remove the record, not edit it.
+        when(repository.canAccess(CLINICIAN, PATIENT, "clinical_write")).thenReturn(false);
+
+        assertThatCode(() -> access.checkCanChange(PATIENT, PATIENT, CLINICIAN, true)).doesNotThrowAnyException();
+        assertThatThrownBy(() -> access.checkCanChange(PATIENT, PATIENT, CLINICIAN, false))
+                .isInstanceOf(NotRecordOwnerException.class);
+    }
+
+    @Test
+    void patientMayNotDeleteWhileAuthorStillHasAccess() {
+        when(repository.canAccess(CLINICIAN, PATIENT, "clinical_write")).thenReturn(true);
+
+        assertThatThrownBy(() -> access.checkCanChange(PATIENT, PATIENT, CLINICIAN, true))
+                .isInstanceOf(NotRecordOwnerException.class);
+    }
+
+    @Test
+    void createByPatientIsNotAudited() {
+        access.recordCreate(PATIENT, PATIENT, PatientDataType.CLINICAL, 7);
+
+        verifyNoInteractions(auditService);
+    }
+
+    @Test
+    void createByClinicianIsAudited() {
+        access.recordCreate(CLINICIAN, PATIENT, PatientDataType.CLINICAL, 7);
+
+        verify(auditService).healthLogChanged(CLINICIAN, PATIENT, PatientDataType.CLINICAL, 7,
+                AuditService.HealthLogChange.HEALTH_LOG_CREATED);
     }
 }

@@ -5,6 +5,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -13,6 +15,7 @@ import org.springframework.data.repository.query.Param;
 
 import jakarta.persistence.LockModeType;
 
+import com.diamate.backend.api.dto.response.SystemStatusResponse.RoleCount;
 import com.diamate.backend.entity.Role;
 import com.diamate.backend.entity.User;
 
@@ -33,8 +36,33 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query("select count(u) > 0 from User u where lower(u.email) = lower(:email)")
     boolean existsByEmail(@Param("email") String email);
 
-    // Derived query: Spring Data builds "select u from User u order by u.id asc" from the method name.
-    List<User> findAllByOrderByIdAsc();
+    boolean existsByRole(Role role);
+
+    /** Accounts per role, all and active (GET /admin/system). A role without accounts has no row. */
+    default List<RoleCount> countByRole() {
+        return countRowsByRole().stream().map(row -> new RoleCount((Role) row[0], ((Number) row[1]).longValue(),
+                ((Number) row[2]).longValue())).toList();
+    }
+
+    @Query("select u.role, count(u), sum(case when u.active = true then 1 else 0 end) from User u group by u.role")
+    List<Object[]> countRowsByRole();
+
+    /**
+     * The admin's account list (GET /admin/users). Every filter is optional (null = no filter). pattern is a LIKE
+     * pattern with % and _ already escaped by \ (UserService); it is compared lower case with the email and with
+     * "first last". A dependent has no email, so only their name can match. Oldest account first.
+     * cast(... as String): a null parameter still has a type for PostgreSQL inside lower(...).
+     */
+    @Query(value = """
+            select u from User u
+            where (:role is null or u.role = :role)
+              and (:active is null or u.active = :active)
+              and (cast(:pattern as String) is null
+                   or lower(u.email) like lower(cast(:pattern as String)) escape '\\'
+                   or lower(concat(u.firstName, ' ', u.lastName)) like lower(cast(:pattern as String)) escape '\\')
+            order by u.id asc""")
+    Page<User> search(@Param("role") Role role, @Param("active") Boolean active, @Param("pattern") String pattern,
+            Pageable pageable);
 
     // Checked on every request with a token (ActiveAccountValidator): the role of the user if the account exists and
     // is active, can log in (not a dependent without an account, V12) and the token's login session is still open

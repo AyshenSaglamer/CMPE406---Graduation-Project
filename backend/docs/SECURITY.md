@@ -1,6 +1,6 @@
 # DiaMate Güvenlik Dokümanı
 
-Sorumlu: **Melih (Backend & Security)**. Durum: 24 Kasım 2026 (refresh token, logout, API dokümanı, bağımlılık taraması ve production kurulumu eklendi).
+Sorumlu: **Melih (Backend & Security)**. Durum: 25 Kasım 2026 (final checklist: 8 maddenin hepsi yeniden kontrol edildi, iki hata düzeltildi, bkz. `BACKEND_REVIEW.md` bölüm 19). 24 Kasım: refresh token, logout, API dokümanı, bağımlılık taraması ve production kurulumu.
 
 Bu doküman sistemin **bugünkü** güvenlik durumunu tek yerde anlatır: neyin nasıl korunduğu, bunu hangi testin doğruladığı ve neyin açık kaldığı. Ne zaman ve neden değiştiği `BACKEND_REVIEW.md`'de gün gün yazılıdır: güvenlik bölüm 12, hata yönetimi bölüm 14, OWASP keşif turu ve Postman testleri bölüm 15, AI taşıması bölüm 16. İki doküman çelişirse bu doküman geçerlidir.
 
@@ -109,7 +109,7 @@ Bitiş tarihi geçer                                      →  erişim kendiliğ
 - **Pasif hasta:** V8 migration'ı ile pasife alınmış bir hastanın verisine bakım ekibi de erişemez.
 - **Kim davet edebilir:** Yalnız hasta, yalnız `CLINICIAN` veya `CAREGIVER` rolündeki aktif hesapları davet edebilir. Reddedilen davet girişimleri denetim kaydına `CARE_INVITE_REFUSED` olarak yazılır.
 - **Eşzamanlılık:** İzin güncelleme ve durum geçişleri tek koşullu `UPDATE` ile yapılır. Aynı anda gelen iki istek ilişkiyi tutarsız bırakamaz.
-- **Testler:** `CareRelationshipServiceTest` (32 test) ve `CareAccessIntegrationTest` (gerçek veritabanında davet → kabul → erişim → geri alma → 404 ve süre dolumu).
+- **Testler:** `CareRelationshipServiceTest` (32 test), `CareAccessIntegrationTest` (gerçek veritabanında davet → kabul → erişim → geri alma → 404 ve süre dolumu) ve `SharingLifecycleIntegrationTest` (25 Kasım; HTTP üzerinden, gerçek güvenlik zinciri ve PostgreSQL ile tek akış: paylaşmadan önce 404, bekleyen davet erişim vermez, kabulden sonra yalnız paylaşılan türler ve beş AI analizi, `reports` kapatılınca **aynı token'la** bir sonraki istekte analizler 404, geri alınınca her şey 404, geri alınan daveti tekrar kabul 409; her adımın denetim satırı sayılarak kontrol edilir).
 
 ## 5. Yapay zekâ entegrasyonu
 
@@ -121,7 +121,7 @@ Bitiş tarihi geçer                                      →  erişim kendiliğ
 | `POST /patients/{id}/ai-entries` (onaylanan öneriyi kaydeder) | `PATIENT` (kendisi), `CAREGIVER` (yalnız yönettiği hesapsız aile üyesi) | Kayıt yazma kuralları (`checkCanWrite`, başka hasta → `404`) |
 | `GET /ai/patients/{id}/summary`, `anomaly`, `data-quality`, `drift`, `prediction` | Herkes (rol) | `reports` + `glucose` izni, yoksa `404`; her okuma denetime yazılır |
 
-- **AI servisi kapalı ya da yavaşsa:** Bağlantı için 2 sn, okuma için 10 sn (ses için 60 sn) zaman aşımı var. Aşılırsa `503 "The AI service is currently unavailable"` döner.
+- **AI servisi kapalı ya da yavaşsa:** Bağlantı için 2 sn, okuma için 10 sn (ses için 60 sn) zaman aşımı var. Aşılırsa `503 "The AI service is currently unavailable"` döner. Bağlantıyı kabul edip hiç cevap vermeyen (takılan) servis de `503` alır: 25 Kasım'a kadar bu durum `502 "invalid response"` dönüyordu, çünkü Spring cevap başlığı okunurken oluşan zaman aşımını `ResourceAccessException` olarak değil genel `RestClientException` olarak bildiriyor. `NetworkFailure` hata zincirinde ağ hatası arıyor; aynı düzeltme `food-vision` istemcisinde de var. Uçtan uca: AI konteyneri dondurulunca 10 sn sonra `503`, açılınca `200`.
 - **AI servisinden bozuk cevap gelirse:** `502`. AI servisi veriyi yetersiz bulursa (`422`) kendi açıklaması kullanıcıya aynen iletilir.
 - **İç bilgi sızmaz:** AI servisinin hata gövdesi, stack trace'i ve iç adresi hiçbir zaman kullanıcıya gönderilmez.
 - **Gönderilen veri sınırlı:** En fazla 31 günlük pencere ve tür başına en fazla 10 000 kayıt gönderilir. Öğün ve aktivite yalnız izleyenin görme izni varsa eklenir.
@@ -143,7 +143,7 @@ Kayıtlar `audit_logs` tablosuna yazılır. Her satırda işlemi yapan kullanıc
 | `ACCOUNT_STATUS_CHANGED` | Admin bir hesabı durdurur veya açar |
 | `ACCESS_DENIED` | Rolü uymayan istek (`403`) |
 | `VIEW_PATIENT_DATA` | Hasta verisinin her okunması; reddedilen denemeler de yazılır (`allowed=false`). AI analizleri de buna dahil |
-| `HEALTH_LOG_UPDATED`, `HEALTH_LOG_DELETED` | Sağlık kaydının değiştirilmesi ve silinmesi. Yeni kayıt denetime yazılmaz; kimin ve ne zaman eklediği kaydın kendisinde durur (`entered_by`, `created_at`) |
+| `HEALTH_LOG_CREATED`, `HEALTH_LOG_UPDATED`, `HEALTH_LOG_DELETED` | Sağlık kaydının eklenmesi, değiştirilmesi ve silinmesi. Hastanın kendi eklediği kayıt denetime yazılmaz (kimin ve ne zaman eklediği kaydın kendisinde durur: `entered_by`, `created_at`); hastadan başkasının (doktor, yöneten bakıcı) eklemesi `HEALTH_LOG_CREATED` olarak yazılır. Klinik kayıtlarda `entity_type` kaynağı söyler: `LAB_RESULTS`, `VITAL_SIGNS`, `SCREENINGS`, `CLINICAL_EVENTS`, `CONDITIONS`, `CLINICAL_NOTES`, `TREATMENT_PLANS` (id'ler ayrı sıralardan gelir). Klinik verinin okunması `VIEW_PATIENT_DATA` + `CLINICAL` |
 | `ALERT_STATUS_CHANGED` | Uyarının onaylanması veya çözülmesi |
 | `CARE_INVITED`, `CARE_ACCEPTED`, `CARE_DECLINED`, `CARE_PERMISSIONS_CHANGED`, `CARE_REVOKED`, `CARE_INVITE_REFUSED` | Paylaşım akışının her adımı |
 | `AUDIT_LOG_VIEWED` | Admin denetim kayıtlarını okur |
@@ -155,6 +155,8 @@ Kayıtlar `audit_logs` tablosuna yazılır. Her satırda işlemi yapan kullanıc
 **IP adresi:** Nginx `X-Forwarded-For` başlığını istemcinin gönderdiği değerin üzerine yazar. Bu sayede istemci sahte bir IP gönderse bile o IP denetim kaydına geçmez (23 Kasım'da sahte `10.9.9.9` ile denendi).
 
 **Değiştirilemezlik:** `audit_logs` yalnız eklemeye açıktır. İki trigger (`trg_audit_logs_row`, `trg_audit_logs_trunc`; `Database/sql/06_app_schema.sql`) `UPDATE`, `DELETE` ve `TRUNCATE`'i reddeder. Tek istisna, silinen bir kullanıcının satırlardan ayrılmasıdır (`user_id → NULL`). Trigger veritabanı sahibi dahil herkese uygulanır. Ayrıca `10_grants.sql`, `diamate_app` rolünden bu yetkileri alır. Trigger'ı yalnız tablonun sahibi kapatabilir. Tam stack'te backend `diamate_app` ile bağlandığı için bunu yapamaz (bölüm 8, "Veritabanı hesapları").
+
+**AI analizleri:** Her analiz `REPORTS` ve `GLUCOSE_LOGS` için birer okuma satırı yazar. Öğün ve aktivite yalnız izin varsa analize eklenir ve o zaman okuma olarak yazılır (`HealthDataAccess.includeIfAllowed`). İzin yoksa veri dışarıda bırakılır ve **satır yazılmaz**. 25 Kasım'a kadar bu durumda her analiz iki "reddedilen okuma" (`MEAL_LOGS`, `ACTIVITY_LOGS`) yazıyordu: hasta erişim geçmişinde, doktorunun hiç istemediği verilere erişmeye çalışıp reddedildiğini görüyordu.
 
 `/ai/parse` ve `/ai/voice` denetime yazılmaz: hasta verisi okumazlar ve bir şey kaydetmezler. Kaydedilen öneri (`ai-entries`) normal bir sağlık kaydıdır; `source = AI_ASSISTANT` alanı onun yapay zekâdan geldiğini gösterir.
 
@@ -193,7 +195,7 @@ Testler: `AuditServiceTest`, `AuditLogServiceTest`, `HealthDataAccessTest`, `Car
 | Backend çalışmıyor (Nginx) | `503` |
 | Beklenmeyen hata | `500` (ayrıntısız) |
 
-Testler: `StrictJsonWebTest`, `InputHardeningWebTest`, `LogEndpointsWebTest`, `ProblemErrorControllerTest`, `RequestSizeLimitFilterTest`.
+Testler: `StrictJsonWebTest` (25 Kasım'dan beri `null` ya da eksik zorunlu alan ve JSON nesnesi olmayan gövde de), `InputHardeningWebTest`, `LogEndpointsWebTest`, `ProblemErrorControllerTest`, `RequestSizeLimitFilterTest`.
 
 ## 8. Altyapı: Nginx, Docker, gizli bilgiler
 
@@ -226,9 +228,8 @@ Testler: `StrictJsonWebTest`, `InputHardeningWebTest`, `LogEndpointsWebTest`, `P
 
 - **Backend sahibin şifresini hiç bilmez.** Backend ele geçirilse bile tablo silinemez veya değiştirilemez, rol oluşturulamaz, `audit_logs` güncellenemez/silinemez ve trigger'ı kapatılamaz.
 - **Migration geçmişi:** `afterMigrate__revoke_app_access_to_flyway_history.sql` callback'i her migration'dan sonra `flyway_schema_history` üzerindeki bütün yetkileri `diamate_app`'ten alır. Bu callback olmasaydı `10_grants.sql`'deki varsayılan yetkiler o tabloyu da kapsardı. Callback rol yoksa bir şey yapmaz.
-- **Kapsam:** Bu ayrım yalnız tam stack'te (compose) geçerlidir. IDE ile ortak Neon veritabanına bağlanırken backend hâlâ `.env`'deki tek kullanıcıyla bağlanır ve migration'ları kendisi uygular (bkz. S-A).
-- **Eski volume:** Bu değişiklikten önce oluşturulmuş bir veritabanı volume'unda rol bir kez elle açılmalıdır: `docker compose exec database psql -U diamate -d diamate -c "ALTER ROLE diamate_app LOGIN PASSWORD '<APP_DB_PASSWORD>'"`.
-- **Doğrulama (23 Kasım, boş veritabanıyla tam stack):** Backend'in bütün bağlantıları `diamate_app` ile açık. Bütün migration'ları sahip hesabı uyguladı. Kayıt, giriş, glukoz POST/PUT/DELETE, AI özeti ve erişim geçmişi çalışıyor; denetim kayıtları yazılıyor. `diamate_app` ile `DROP TABLE`, `CREATE TABLE`, `ALTER TABLE`, trigger kapatma, `audit_logs` üzerinde `UPDATE`/`DELETE`/`TRUNCATE`, `CREATE ROLE` ve `flyway_schema_history`'yi okuma/silme reddedildi.
+- **Kapsam:** Ana proje yalnız PostgreSQL ile çalışır (tam stack, compose). Neon yalnız Melih ile Nilsu'nun geliştirme sırasında aynı veriyi görebilmesi için kullanılan bir ortak geliştirme veritabanıdır; ana projenin parçası değildir ve bu ayrım orada uygulanmaz.
+- **Doğrulama (23 Kasım, boş veritabanıyla tam stack):** Backend'in 10 bağlantısının hepsi `diamate_app` ile açık. V1–V9 migration'larını sahip hesabı uyguladı. Kayıt, giriş, glukoz POST/PUT/DELETE, AI özeti ve erişim geçmişi çalışıyor; denetim kayıtları yazılıyor. `diamate_app` ile `DROP TABLE`, `CREATE TABLE`, `ALTER TABLE`, trigger kapatma, `audit_logs` üzerinde `UPDATE`/`DELETE`/`TRUNCATE`, `CREATE ROLE` ve `flyway_schema_history`'yi okuma/silme reddedildi.
 - **Backend imajı:** İki aşamalı derleme; çalışma aşamasında yalnız JRE var. Uygulama root olmayan `diamate` kullanıcısıyla çalışır, jar salt okunurdur ve imajın içinde `.env` dosyası yoktur.
 
 **Gizli bilgiler**
@@ -255,8 +256,11 @@ Testler: `StrictJsonWebTest`, `InputHardeningWebTest`, `LogEndpointsWebTest`, `P
 
 | Kontrol | Sonuç (23 Kasım 2026) |
 |---|---|
-| Backend `mvn test` (birim, web, Testcontainers ile PostgreSQL) | **506/506** (24 Kasım; 12 veritabanı testi dahil, hiçbiri atlanmadı) |
-| Flutter `flutter test` / `flutter analyze` | **167/167** (25 Kasım, `token_refresh_test.dart` dahil); analyze'da hata ve uyarı yok |
+| Backend `mvn test` (birim, web, Testcontainers ile PostgreSQL) | **520/520** (25 Kasım, final checklist; 14 veritabanı testi dahil, hiçbiri atlanmadı) |
+| Final checklist regresyonu (25 Kasım; yerel demo veritabanı + Flyway V11, yeni backend, AI servisi) | Postman **491 istek, 752/752**; `api_fuzz_scan.py` **6409 istek, 0 bulgu**, hiç 5xx yok; `access_rules_test.sql` **58 kontrol**; AI çalışıyor 200 → dondurulmuş (takılı) 503 (10 sn) → durdurulmuş 503 → tekrar 200 |
+| Final checklist tam yığın (25 Kasım; Nginx + backend + AI + PostgreSQL, boş veritabanı, `docker-compose.yml`) | **36/36**: HTTP→HTTPS `308`, HSTS, Nginx sürümü gizli, TLS 1.1 reddedildi; token yok/geçersiz `401`; `null` zorunlu alan `400`; beş analiz ve `/ai/parse` `200`; gerçek ses kaydı `200` ("My blood glucose is 140" → glukoz 140), Whisper imajda, çalışırken indirme yok; doktorun sesi `403`, 12 MB `413`; paylaşım → doktor glukoz ve analiz `200`, öğün `404`, yazma `403`, geri alınınca `404`; erişim geçmişinde yalnız doktorun gerçekten denediği öğün okuması reddedilmiş görünüyor; actuator yalnız `status` (bileşen yok), Swagger kapalı; AI durdurulunca `503`, diğer uçlar `200`; AI dondurulunca `503`, açılınca `200`; backend `diamate_app` ile bağlı |
+| Gizli bilgi taraması (25 Kasım) | GP ve takım reposunun bütün dallarının bütün geçmişi aynı kalıplarla yeniden tarandı (23 Kasım'dan beri gelen commit'ler dahil): yalnız test hesaplarının şifreleri ve `test-only` anahtarlar. `JWT_SECRET` varsayılansız ortam değişkeninden geliyor |
+| Flutter `flutter test` / `flutter analyze` | **179/179** (25 Kasım; `token_refresh_test.dart` ve Nilsu'nun asistan butonu ve CSV testleri dahil); analyze'da hata ve uyarı yok |
 | Tam regresyon, demo verisiyle (25 Kasım; Database paketi araştırma verisi ve 12 demo hesabıyla + Flyway V2–V11, backend Spring Boot 4.1.3 ve `diamate_app` ile, gerçek AI servisi) | Postman koleksiyonunun tamamı **491 istek, 752/752 doğrulama**; `Database/tools/access_rules_test.sql` **58 kontrol**; `11_verify.sql` yapı ve demo kontrolleri temiz; `tools/api_fuzz_scan.py` **6409 bozuk istek, 0 bulgu** (hiç 5xx yok). Food-vision uçtan uca denenmedi (model dosyası yok) |
 | Bağımlılık taraması (25 Kasım, `dependency-audit.yml`) | İlk çalıştırma: Tomcat 11.0.24 (4 kritik), Jackson 3.1.5 (7 yüksek/orta), `certifi` 2026.7.22. Spring Boot 4.1.3 ve `certifi` 2026.11.20 ile kapatıldı |
 | Refresh/logout uçtan uca (24 Kasım; boş PostgreSQL 17 + Flyway V11 `migrate` servisiyle, backend `diamate_app` ile, Nginx HTTPS arkasında) | Postman "Sessions: refresh and logout": **14 istek, 20/20** — rotation, eski token'la yenilemede oturumun kapanması ve access token'ın hemen 401 alması, diğer cihazın etkilenmemesi, logout sonrası anında 401. Swagger `API_DOCS_ENABLED=true` iken 200 (OpenAPI 3.1, Bearer şeması), `false` iken `/swagger-ui.html`, `/v3/api-docs` 404. Bütün koleksiyon eski ve yeni kodla aynı boş veritabanında karşılaştırıldı: tek fark, `sid` claim'i için güncellenen OWASP A02 token testi (demo hesabı isteyen istekler boş veritabanında iki sürümde de aynı şekilde başarısız) |
@@ -271,7 +275,7 @@ Elle güvenlik testi listesi: `BACKEND_REVIEW.md` §12.8 ve Postman'deki "Securi
 
 | # | Konu | Risk | Öneri | Sahibi |
 |---|---|---|---|---|
-| S-A | ~~Backend veritabanına sahibi olan kullanıcıyla bağlanıyor~~ **Tam stack'te kapatıldı (23 Kasım):** backend `diamate_app` ile bağlanıyor, migration'ları ayrı `migrate` servisi uyguluyor (bölüm 8). Kalan: ortak Neon veritabanında backend hâlâ tek kullanıcıyla bağlanıyor | Neon'daki kullanıcı ele geçirilirse şema değiştirilebilir | Neon'da da `diamate_app`'e giriş izni verilsin; backend `.env`'de onunla, migration'lar sahip hesabıyla ayrı çalıştırılsın | Melih |
+| ~~S-A~~ | ~~Backend veritabanına sahibi olan kullanıcıyla bağlanıyor~~ | — | **Kapatıldı (23 Kasım):** backend `diamate_app` ile bağlanıyor, migration'ları ayrı `migrate` servisi uyguluyor (bölüm 8). Neon yalnız geliştirme için ortak bir veritabanı, ana projenin parçası değil | Melih |
 | ~~S-B~~ | ~~Giriş için IP başına hız sınırı yok~~ | — | **Kapatıldı (23 Kasım):** Nginx `limit_req`, bölüm 8 | Melih |
 | ~~S-C~~ | ~~Refresh token ve sunucu tarafında logout yok (B-6)~~ | — | **Kapatıldı (24 Kasım):** 15 dk'lık access token + dönen, tekrar kullanımı yakalanan refresh token (V11 `auth_sessions`); `POST /auth/logout` access token'ı da hemen geçersiz kılar (bölüm 2). Mobil uygulama yenilemeyi kendisi yapar (`api_client.dart`) | Melih |
 | S-D | Ortak geliştirme `JWT_SECRET`'i | Anahtarı bilen biri ortak veritabanındaki herhangi bir kullanıcı için token üretebilir | Üretimde anahtar yalnız sunucuda; sızıntı şüphesinde değiştirilir | Takım |
@@ -283,4 +287,6 @@ Elle güvenlik testi listesi: `BACKEND_REVIEW.md` §12.8 ve Postman'deki "Securi
 | S-I | Docker Desktop (macOS) istemcinin gerçek IP'sini göstermiyor | Yerel testte denetim kaydında `192.168.65.1` görünüyor | Linux sunucuda sorun yok; yalnız bilgi | — |
 | ~~S-J~~ | ~~Bağımlılık taraması otomatik değil~~ **Kapatıldı (24–25 Kasım):** `.github/dependabot.yml` (Maven, pip ×2, pub, Docker, Compose, Actions; 25 Kasım'dan beri yalnızca güvenlik PR'ları, `open-pull-requests-limit: 0`) ve `.github/workflows/dependency-audit.yml` (OSV-Scanner: `pom.xml` + `pubspec.lock`; pip-audit: iki Python servisi; PR'da ve her pazartesi) | İlk çalıştırmanın bulguları kapatıldı (bölüm 9, A06). Kalan tek adım bir ayar: Settings → Code security → Dependabot alerts + security updates | Yeni açıklar Dependabot güvenlik PR'ı ve haftalık `dependency-audit.yml` bulgusu olarak gelir | Melih (ayar: repo sahibi) |
 | S-K | Docker base image'ları etiketle sabit (`eclipse-temurin:21-jre`, `nginx:1.27-alpine`, `postgres:17`, `python:3.12-slim`) | Etiketin arkasındaki imaj değişebilir | Dependabot bu etiketleri izliyor; 25 Kasım'dan beri yalnızca güvenlik açığı olan imajlar için PR açıyor. Kalan: üretimde digest ile sabitlemek (`image@sha256:...`) | Takım |
+| S-N | Takım reposunun `ai-final-integration` dalı (`03a7003`) `ai-service`'te `certifi`'yi açığı olan `2026.7.22`'ye (PYSEC-2026-4320) geri indiriyor; compose dosyası da eski (veritabanı portu `5432` dışarı açık, şifre dosyada sabit, Nginx sertleştirmesi yok) | Bu dal olduğu gibi birleştirilirse A06 ve A05 geri gelir | GP'ye yalnız Whisper ön yüklemesi alındı (25 Kasım). Dal `main`'e birleştirilmemeli ya da `certifi 2026.11.20` ve GP'nin compose dosyasıyla birleştirilmeli | Ayşen + Melih |
+| S-O | Takım reposunda açık PR #6 (`feature/food-vision`, Ayşenur, 25 Kasım): backend'e yeni endpoint'ler, `food_catalog` migration'ı ve `FoodVisionClient` cevap biçimi değişikliği | Final checklist'teki kontrollerden geçmedi | Birleştirmeden önce aynı inceleme: yetki matrisi, cevap kontrolü, migration, tam yığın | Melih |
 | S-L | Güvenlik olayları için otomatik uyarı yok | `ACCOUNT_LOCKED` / `ACCESS_DENIED` artışı ancak denetim kayıtlarına bakılınca fark edilir | İzleme aracında eşik uyarısı | Sonra |

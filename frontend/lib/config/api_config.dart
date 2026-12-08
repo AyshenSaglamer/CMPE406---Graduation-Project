@@ -7,13 +7,18 @@ class ApiConfig {
   static const String _override =
       String.fromEnvironment('API_BASE_URL');
 
+  /// The web panel served by Nginx under /panel calls the API on the
+  /// address it was loaded from (same origin, so no CORS):
+  ///   flutter build web --dart-define=API_SAME_ORIGIN=true
+  static const bool _sameOrigin = bool.fromEnvironment('API_SAME_ORIGIN');
+
   static String get baseUrl {
     if (_override.isNotEmpty) {
       return _override;
     }
 
     if (kIsWeb) {
-      return 'http://localhost:8080';
+      return webBaseUrl(sameOrigin: _sameOrigin, pageOrigin: Uri.base.origin);
     }
 
     if (Platform.isAndroid) {
@@ -33,4 +38,10 @@ class ApiConfig {
   /// Whisper model, so [timeout] would give up while the answer is still on
   /// its way and hide the real result ("no speech detected", the foods...).
   static const Duration uploadTimeout = Duration(seconds: 90);
+
+  /// [pageOrigin] is e.g. https://diamate.example:8443 for a page loaded
+  /// from https://diamate.example:8443/panel/. Without [sameOrigin] the
+  /// panel talks to a backend run from the IDE.
+  static String webBaseUrl({required bool sameOrigin, required String pageOrigin}) =>
+      sameOrigin ? pageOrigin : 'http://localhost:8080';
 }

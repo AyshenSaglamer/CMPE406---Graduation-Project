@@ -32,16 +32,27 @@ import com.diamate.backend.service.AiEntryService;
 import com.diamate.backend.service.AiService;
 import com.diamate.backend.service.FoodRecognitionService;
 import com.diamate.backend.service.AlertService;
+import com.diamate.backend.service.ClinicalEventService;
+import com.diamate.backend.service.ClinicalNoteService;
+import com.diamate.backend.service.ClinicalSummaryService;
+import com.diamate.backend.service.TreatmentPlanService;
+import com.diamate.backend.service.ConditionService;
 import com.diamate.backend.service.DependentService;
 import com.diamate.backend.service.AuditLogService;
 import com.diamate.backend.service.AuthService;
 import com.diamate.backend.service.CareRelationshipService;
 import com.diamate.backend.service.GlucoseLogService;
+import com.diamate.backend.service.FoodCatalogService;
 import com.diamate.backend.service.InsulinLogService;
+import com.diamate.backend.service.LabResultService;
+import com.diamate.backend.service.LabTestTypeService;
 import com.diamate.backend.service.MealLogService;
 import com.diamate.backend.service.PatientService;
 import com.diamate.backend.service.RecommendationService;
 import com.diamate.backend.service.ReminderService;
+import com.diamate.backend.service.ScreeningService;
+import com.diamate.backend.service.SystemStatusService;
+import com.diamate.backend.service.VitalSignService;
 import com.diamate.backend.service.UserService;
 
 /**
@@ -61,9 +72,9 @@ class ProtectedRoutesTest {
             "POST /api/v1/auth/refresh",
             "GET /api/v1/health");
 
-    // 66 controller endpoints (+ /actuator/health, which is not a controller). When this changes, update the
+    // 108 controller endpoints (/actuator/health is not a controller, so it is not counted). When this changes, update the
     // endpoint inventory in docs/BACKEND_REVIEW.md, the README and AuthorizationMatrixTest.
-    private static final int ENDPOINT_COUNT = 66;
+    private static final int ENDPOINT_COUNT = 108;
 
     @Autowired
     private MockMvc mockMvc;
@@ -115,7 +126,40 @@ class ProtectedRoutesTest {
     private ReminderService reminderService;
 
     @MockitoBean
+    private LabResultService labResultService;
+
+    @MockitoBean
+    private LabTestTypeService labTestTypeService;
+
+    @MockitoBean
+    private VitalSignService vitalSignService;
+
+    @MockitoBean
+    private ScreeningService screeningService;
+
+    @MockitoBean
+    private ClinicalEventService clinicalEventService;
+
+    @MockitoBean
+    private ConditionService conditionService;
+
+    @MockitoBean
+    private ClinicalNoteService clinicalNoteService;
+
+    @MockitoBean
+    private ClinicalSummaryService clinicalSummaryService;
+
+    @MockitoBean
+    private TreatmentPlanService treatmentPlanService;
+
+    @MockitoBean
     private RecommendationService recommendationService;
+
+    @MockitoBean
+    private FoodCatalogService foodCatalogService;
+
+    @MockitoBean
+    private SystemStatusService systemStatusService;
 
     @MockitoBean
     private DependentService dependentService;
@@ -144,7 +188,9 @@ class ProtectedRoutesTest {
                 .isEqualTo(PUBLIC_ENDPOINTS);
         // A protected endpoint is refused before the controller: no service was called.
         verifyNoInteractions(userService, patientService, glucoseLogService, insulinLogService, mealLogService,
-                activityLogService, aiService, alertService, aiEntryService, reminderService, recommendationService);
+                activityLogService, aiService, alertService, aiEntryService, reminderService, labResultService, labTestTypeService,
+                vitalSignService, screeningService, clinicalEventService, conditionService, clinicalNoteService,
+                clinicalSummaryService, treatmentPlanService, recommendationService, foodCatalogService, systemStatusService);
     }
 
     /** "METHOD /path" for every controller method; Spring's /error endpoint is left out (it is not an API). */

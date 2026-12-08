@@ -468,7 +468,10 @@ cp .env.example .env          # set POSTGRES_PASSWORD, APP_DB_PASSWORD and JWT_S
 ./nginx/make-dev-cert.sh      # local dev CA + server certificate (nginx/ssl/, not in Git)
 docker compose up -d --build
 curl -k https://localhost:8443/actuator/health
+open https://localhost:8443/panel/   # doctor & admin web panel
 ```
+
+**Web panel:** `https://localhost:8443/panel/`. The `panel` service (`frontend/Dockerfile.panel`) builds the Flutter web app (`lib/main_web.dart`) with `--base-href /panel/` and serves it from a small Nginx; the main Nginx forwards `/panel/` to it. The panel calls the API on the address it was loaded from (`API_SAME_ORIGIN`), so no CORS is needed, and CanvasKit and the fonts come from the server, not a CDN (`--no-web-resources-cdn`). The first admin comes from `DIAMATE_ADMIN_EMAIL` / `DIAMATE_ADMIN_PASSWORD` in `.env` (created only while the database has no admin); the admin then opens doctors' accounts in the panel. After a change in `frontend`: `docker compose build panel && docker compose up -d panel`.
 
 Only Nginx is reachable from outside: `https://localhost:8443` (port `8081` only redirects to HTTPS). The backend, the AI service and the database have no host ports. Login and registration are rate limited per IP (10 per minute, burst 5; `AUTH_RATE_LIMIT`, `AUTH_RATE_BURST` in `.env`). Security details: `backend/docs/SECURITY.md`. An empty database is created from `Database/sql` on its first start. A short-lived `migrate` service then applies the Flyway migrations with the database owner account and exits; the backend itself connects as `diamate_app`, which can read and write data but cannot change the schema or the audit log.
 

@@ -24,6 +24,24 @@ void main() {
     expect(ApiConfig.uploadTimeout, greaterThan(ApiConfig.timeout));
   });
 
+  group('web base URL', () {
+    test('the panel behind Nginx calls the API on its own address', () {
+      expect(
+        ApiConfig.webBaseUrl(
+            sameOrigin: true, pageOrigin: 'https://diamate.example:8443'),
+        'https://diamate.example:8443',
+      );
+    });
+
+    test('flutter run without the flag uses the backend from the IDE', () {
+      expect(
+        ApiConfig.webBaseUrl(
+            sameOrigin: false, pageOrigin: 'http://localhost:5000'),
+        'http://localhost:8080',
+      );
+    });
+  });
+
   group('a slow answer', () {
     late ApiClient api;
 

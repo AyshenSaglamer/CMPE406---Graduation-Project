@@ -19,7 +19,7 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * Security audit trail in audit_logs: registrations, logins (successful, failed, account locked), reads of a
- * patient's data by someone other than the patient, corrections and deletions of health logs, alert status changes,
+ * patient's data by someone other than the patient, creations (by someone other than the patient), corrections and deletions of health logs, alert status changes,
  * care relationship changes (invited, accepted, declined, permissions changed, revoked), account (de)activations by an
  * ADMIN, requests refused because of the role (403) and an ADMIN reading the audit trail itself.
  * Every row also gets the client's IP address and User-Agent.
@@ -39,6 +39,8 @@ public class AuditService {
     static final String ALERT_STATUS_CHANGED = "ALERT_STATUS_CHANGED";
     static final String ACCOUNT_STATUS_CHANGED = "ACCOUNT_STATUS_CHANGED";
     static final String REGISTER = "REGISTER";
+    static final String CLINICIAN_CREATED = "CLINICIAN_CREATED";
+    static final String ADMIN_SEEDED = "ADMIN_SEEDED";
     static final String ACCESS_DENIED = "ACCESS_DENIED";
     static final String AUDIT_LOG_VIEWED = "AUDIT_LOG_VIEWED";
     static final String CARE_INVITE_REFUSED = "CARE_INVITE_REFUSED";
@@ -71,6 +73,18 @@ public class AuditService {
     public void registered(long userId, String role, boolean active) {
         write(userId, null, REGISTER, "USER", String.valueOf(userId), true,
                 ordered("role", role, "active", String.valueOf(active)));
+    }
+
+    /** The first ADMIN was created at startup from environment variables (FirstAdminSeeder); it is its own actor. */
+    @Transactional
+    public void adminSeeded(long adminId) {
+        write(adminId, null, ADMIN_SEEDED, "USER", String.valueOf(adminId), true, null);
+    }
+
+    /** An ADMIN opened a doctor's account (POST /admin/clinicians). No name, email or password is stored. */
+    @Transactional
+    public void clinicianCreated(long adminId, long clinicianId) {
+        write(adminId, null, CLINICIAN_CREATED, "USER", String.valueOf(clinicianId), true, null);
     }
 
     @Transactional
@@ -129,16 +143,22 @@ public class AuditService {
                 Map.of("active", String.valueOf(active)));
     }
 
-    /** What happened to a health log (the action). Creating one is recorded in the row itself (entered_by). */
+    /**
+     * What happened to a health log (the action). A record the patient enters themself is not audited (entered_by and
+     * created_at in the row say it); a create by anyone else (a clinician, a managing caregiver) is HEALTH_LOG_CREATED.
+     */
     public enum HealthLogChange {
+        HEALTH_LOG_CREATED,
         HEALTH_LOG_UPDATED,
         HEALTH_LOG_DELETED
     }
 
     /**
-     * A glucose, insulin, meal or activity log was corrected or deleted. Without this row a soft-deleted log only
-     * says when it was deleted, not by whom. entity_type is the data type (GLUCOSE_LOGS, ...), the same names as
-     * VIEW_PATIENT_DATA uses; the values themselves are not stored.
+     * A health log or clinical record was created (by someone other than the patient), corrected or deleted. Without
+     * this row a soft-deleted log only says when it was deleted, not by whom. entity_type is the data type
+     * (GLUCOSE_LOGS, ...; for clinical records the resource: LAB_RESULTS, VITAL_SIGNS, SCREENINGS, CLINICAL_EVENTS,
+     * CONDITIONS, CLINICAL_NOTES, TREATMENT_PLANS, because their ids come from separate sequences); reads of clinical
+     * data are VIEW_PATIENT_DATA with CLINICAL. The values themselves are not stored.
      */
     @Transactional
     public void healthLogChanged(long userId, long patientId, PatientDataType data, long logId,
@@ -190,6 +210,17 @@ public class AuditService {
     }
 
     /** What a managing caregiver did to a dependent's record (stored as the action). */
+    /** An ADMIN's change to food_catalog (/admin/foods): the action name; the food's id is the entity. */
+    public enum FoodChange {
+        FOOD_CREATED, FOOD_UPDATED, FOOD_VERIFIED, FOOD_UNVERIFIED
+    }
+
+    /** No values are stored: which food and what kind of change; the row itself holds the current values. */
+    @Transactional
+    public void foodChanged(long adminId, long foodId, FoodChange change) {
+        write(adminId, null, change.name(), "FOOD", String.valueOf(foodId), true, null);
+    }
+
     public enum DependentChange {
         DEPENDENT_CREATED,
         DEPENDENT_UPDATED
