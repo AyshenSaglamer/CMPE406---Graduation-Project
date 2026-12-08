@@ -64,6 +64,7 @@ import com.diamate.backend.service.GlucoseLogService;
 import com.diamate.backend.service.InsulinLogService;
 import com.diamate.backend.service.MealLogService;
 import com.diamate.backend.service.PatientService;
+import com.diamate.backend.service.RecommendationService;
 import com.diamate.backend.service.ReminderService;
 import com.diamate.backend.service.UserService;
 
@@ -122,6 +123,11 @@ class AuthorizationMatrixTest {
         RULES.put("POST " + LOGS + "reminders/{reminderId}/events", WRITERS);
         RULES.put("GET " + LOGS + "reminder-events", EVERYONE);
         RULES.put("POST " + LOGS + "ai-entries", WRITERS);
+        // A doctor's notes: read by the patient or a member with "recommend", written by a CLINICIAN with it,
+        // marked as read by the patient (which patient / note: RecommendationService, 404 otherwise).
+        RULES.put("GET " + LOGS + "recommendations", EVERYONE);
+        RULES.put("POST " + LOGS + "recommendations", EnumSet.of(Role.CLINICIAN));
+        RULES.put("POST " + LOGS + "recommendations/{recommendationId}/read", PATIENT);
         // The assistant and the meal photo only read text / speech / a photo (nothing saved), so the managing
         // caregiver may use them too.
         RULES.put("POST /api/v1/ai/parse", WRITERS);
@@ -136,6 +142,7 @@ class AuthorizationMatrixTest {
         RULES.put("GET /api/v1/admin/users", ADMIN);
         RULES.put("PATCH /api/v1/admin/users/{userId}/status", ADMIN);
         RULES.put("GET /api/v1/care-team/patients", CARE_TEAM);
+        RULES.put("GET /api/v1/care-team/patients/summary", CARE_TEAM);
         RULES.put("GET /api/v1/care-team/alerts", CARE_TEAM);
         RULES.put("POST /api/v1/care-team/dependents", CAREGIVER);
         RULES.put("PUT /api/v1/care-team/dependents/{patientId}", CAREGIVER);
@@ -164,6 +171,7 @@ class AuthorizationMatrixTest {
             Map.entry("meal-logs", "{\"mealType\":\"LUNCH\",\"eatenAt\":\"2026-10-05T08:30:00Z\",\"carbsG\":40}"),
             Map.entry("activity-logs", "{\"activityType\":\"walking\",\"startedAt\":\"2026-10-05T08:30:00Z\"}"),
             Map.entry("alerts", "{\"status\":\"ACKNOWLEDGED\"}"),
+            Map.entry("recommendations", "{\"message\":\"Keep a 15 g snack at hand.\"}"),
             Map.entry("reminders", "{\"medicationName\":\"Metformin\",\"scheduledTime\":\"08:00\",\"daysOfWeek\":[\"MONDAY\"]}"),
             Map.entry("POST " + LOGS + "reminders/{reminderId}/events",
                     "{\"scheduledFor\":\"2026-10-05T05:00:00Z\",\"status\":\"TAKEN\"}"),
@@ -208,6 +216,7 @@ class AuthorizationMatrixTest {
     @MockitoBean private CareRelationshipService careRelationshipService;
     @MockitoBean private AuditLogService auditLogService;
     @MockitoBean private ReminderService reminderService;
+    @MockitoBean private RecommendationService recommendationService;
     @MockitoBean private DependentService dependentService;
     @MockitoBean private UserRepository userRepository;
 
