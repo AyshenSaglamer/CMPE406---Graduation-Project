@@ -45,7 +45,8 @@ class AuthService {
   }
 
   /// Registers and then logs in with the same credentials (register does not
-  /// return a token). Every role, doctors included, can log in right away.
+  /// return a token). Only patients and caregivers register here; doctor
+  /// accounts are created by an admin on the web panel.
   Future<AppUser> registerAndLogin({
     required String firstName,
     required String lastName,

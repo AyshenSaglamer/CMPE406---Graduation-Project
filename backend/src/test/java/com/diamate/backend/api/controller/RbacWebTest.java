@@ -3,6 +3,7 @@ package com.diamate.backend.api.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.startsWith;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -50,6 +51,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 import com.diamate.backend.api.dto.response.AdminUserResponse;
 import com.diamate.backend.api.dto.response.CareTeamPatientResponse;
+import com.diamate.backend.api.dto.response.CareTeamPatientSummaryResponse;
 import com.diamate.backend.api.dto.response.PageResponse;
 import com.diamate.backend.api.dto.response.PatientOverviewResponse;
 import com.diamate.backend.api.dto.response.ProfileResponse;
@@ -367,6 +369,34 @@ class RbacWebTest {
                     .andExpect(jsonPath("$[0].patientId").value(PATIENT_ID));
             verify(patientService).getCareTeamPatients(id);
         }
+    }
+
+    // ---------- /care-team/patients/summary: the doctor panel's list ----------
+
+    @Test
+    void patientAndAdminGet403OnCareTeamSummary() throws Exception {
+        as(get("/api/v1/care-team/patients/summary"), PATIENT_ID, Role.PATIENT).andExpect(status().isForbidden());
+        as(get("/api/v1/care-team/patients/summary"), ADMIN_ID, Role.ADMIN).andExpect(status().isForbidden());
+        verifyNoInteractions(patientService);
+    }
+
+    @Test
+    void careTeamSummaryIsForTheCallerOver14DaysByDefault() throws Exception {
+        when(patientService.getCareTeamSummaries(anyLong(), anyInt())).thenReturn(List.of(
+                new CareTeamPatientSummaryResponse(PATIENT_ID, "Demo Patient", "01", false, "TYPE_1", 70, 180, true,
+                        false, 245, null, 40L, 190.5, 55.0, 1.0, 44.0, null, true)));
+
+        as(get("/api/v1/care-team/patients/summary"), CLINICIAN_ID, Role.CLINICIAN)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].patientId").value(PATIENT_ID))
+                .andExpect(jsonPath("$[0].timeInRangePct").value(55.0))
+                .andExpect(jsonPath("$[0].openAlerts").doesNotExist())
+                .andExpect(jsonPath("$[0].needsAttention").value(true));
+        verify(patientService).getCareTeamSummaries(CLINICIAN_ID, 14);
+
+        as(get("/api/v1/care-team/patients/summary").param("days", "30"), CAREGIVER_ID, Role.CAREGIVER)
+                .andExpect(status().isOk());
+        verify(patientService).getCareTeamSummaries(CAREGIVER_ID, 30);
     }
 
     // ---------- /patients/{id}/overview: data-level check in the service ----------

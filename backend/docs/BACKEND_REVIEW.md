@@ -199,11 +199,15 @@ Bunlara ek olarak `ProtectedRoutesTest` (2. gün; 3. günde 30, 4. günde 31, bi
 | `GET /admin/users` | `ADMIN` | sağlık verisi yok | 200 | 401, 403 | `RbacWebTest`, `UserServiceTest` | R |
 | `PATCH /admin/users/{userId}/status` *(5. gün)* | `ADMIN` | kendi hesabı hariç; denetim kaydı | 200 | 400, 401, 403, 404, 409 | `RbacWebTest`, `UserServiceTest` | W5 |
 | `GET /care-team/patients` | `CLINICIAN`, `CAREGIVER` | yalnız ACTIVE ilişkiler | 200 | 401, 403 | `RbacWebTest`, `PatientServiceTest` | R |
+| `GET /care-team/patients/summary` | `CLINICIAN`, `CAREGIVER` | yalnız ACTIVE ilişkiler; glukoz ve uyarı alanları kendi izniyle (`fn_can_access`), gösterilen her hasta için audit | 200 | 400 (`days` 1–90 dışı), 401, 403 | `RbacWebTest`, `PatientServiceTest`, `CareAccessIntegrationTest` | R |
 | `GET /care-team/alerts` *(5. gün)* | `CLINICIAN`, `CAREGIVER` | uyarı paylaşan hastalar; sayfadaki hastalar denetime yazılır | 200, sayfalı | 400, 401, 403 | `RbacWebTest`, `AlertServiceTest` | W5 |
 | `GET /patients/{id}/overview` | giriş yapmış herkes | `fn_can_access(…, 'glucose')` | 200 | 400, 401, 404 | `RbacWebTest`, `PatientServiceTest` | R, L, B |
 | `GET /patients/{id}/alerts?status=&from=&to=` *(Nilsu)* | giriş yapmış herkes | `fn_can_access(…, 'alerts')` + denetim kaydı | 200, sayfalı | 400, 401, 404 | `AlertWebTest`, `AlertServiceTest` | W3 |
 | `GET /patients/{id}/alerts/{alertId}` *(Nilsu)* | giriş yapmış herkes | aynı | 200 | 400, 401, 404 | `AlertWebTest`, `AlertServiceTest` | W3 |
 | `PATCH /patients/{id}/alerts/{alertId}` *(Nilsu)* | giriş yapmış herkes | aynı; `ACKNOWLEDGED` / `RESOLVED` | 200 | 400, 401, 404, 409 | `AlertWebTest`, `AlertServiceTest` | W3 |
+| `GET /patients/{id}/recommendations` *(Nilsu)* | giriş yapmış herkes | hasta ya da bakım ekibindeki doktor (`isCareTeamClinician`); doktorun okuması audit'lenir | 200 | 400, 401, 404 | `RecommendationWebTest`, `RecommendationServiceTest`, `CareAccessIntegrationTest` | W |
+| `POST /patients/{id}/recommendations` *(Nilsu)* | `CLINICIAN` | hastanın bakım ekibinde (ACTIVE), veri izni gerekmez; kendine not yok | 201 | 400, 401, 403, 404 | `RecommendationWebTest`, `RecommendationServiceTest`, `CareAccessIntegrationTest` | W |
+| `POST /patients/{id}/recommendations/{rid}/read` *(Nilsu)* | `PATIENT` | yalnız kendi notu | 200 | 401, 403, 404 | `RecommendationWebTest`, `RecommendationServiceTest`, `CareAccessIntegrationTest` | W |
 | `GET /patients/{id}/reminders` *(Nilsu, 23 Kasım)* | giriş yapmış herkes | `fn_can_access(…, 'medications')` + denetim kaydı | 200 | 400, 401, 404 | `ReminderWebTest`, `ReminderServiceTest` | — |
 | `GET /patients/{id}/reminders/{reminderId}` *(Nilsu)* | giriş yapmış herkes | aynı | 200 | 400, 401, 404 | `ReminderWebTest`, `ReminderServiceTest` | — |
 | `POST /patients/{id}/reminders` *(Nilsu)* | `PATIENT` | yalnız kendi id'si; hasta başına ≤ 50 | 201 + `Location` | 400, 401, 403, 404, 409 | `ReminderWebTest`, `ReminderServiceTest` | — |
@@ -650,7 +654,7 @@ Rol seviyesi `@PreAuthorize` ile korunur. Tablodaki ✓ yalnızca rol kontrolün
 | Kayıtlar: `POST`, `PUT`, `DELETE` (×4 tür) | ✓ (kendisi) | 403 | 403 | 403 |
 | `GET …/alerts`, `GET …/alerts/{id}`, `PATCH …/alerts/{id}` | ✓ (kendisi) | ✓ (`alerts` izni) | ✓ (`alerts` izni) | ✓ → 404 |
 | `POST /ai/parse`, `POST /ai/voice`, `POST /ai/food`, `POST /ai/food/nutrition`, `GET /ai/food/search`, `POST /patients/{id}/ai-entries` | ✓ (kendisi) | 403 | 403 | 403 |
-| `GET /care-team/patients`, `GET /care-team/alerts` | 403 | ✓ | ✓ | 403 |
+| `GET /care-team/patients`, `GET /care-team/patients/summary`, `GET /care-team/alerts` | 403 | ✓ | ✓ | 403 |
 | `GET /admin/users`, `PATCH /admin/users/{id}/status` | 403 | 403 | 403 | ✓ |
 
 Toplam 34 controller endpoint'i ve `/actuator/health`.

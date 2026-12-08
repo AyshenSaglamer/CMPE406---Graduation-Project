@@ -7,7 +7,7 @@ import '../data/meal_store.dart';
 import '../models/user_role.dart';
 import '../screens/caregiver_dashboard_screen.dart';
 import '../screens/dashboard_screen.dart';
-import '../screens/doctor_dashboard_screen.dart';
+import '../screens/web_panel_only_screen.dart';
 import '../screens/role_selection_screen.dart';
 import '../services/auth_service.dart';
 
@@ -19,8 +19,10 @@ Widget homeScreenFor(UserRole role) {
     case UserRole.caregiver:
       return const CaregiverDashboardScreen();
 
+    // Doctors and admins work on the web panel; the app only tells them so.
     case UserRole.doctor:
-      return const DoctorDashboardScreen();
+    case UserRole.admin:
+      return const WebPanelOnlyScreen();
   }
 }
 
