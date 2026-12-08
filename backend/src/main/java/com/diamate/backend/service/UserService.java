@@ -1,12 +1,13 @@
 package com.diamate.backend.service;
 
-import java.util.List;
-
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.diamate.backend.api.dto.response.AdminUserResponse;
+import com.diamate.backend.api.dto.response.PageResponse;
 import com.diamate.backend.api.dto.response.ProfileResponse;
+import com.diamate.backend.entity.Role;
 import com.diamate.backend.entity.User;
 import com.diamate.backend.exception.AccountDisabledException;
 import com.diamate.backend.exception.ResourceConflictException;
@@ -38,10 +39,15 @@ public class UserService {
         return ProfileResponse.from(user);
     }
 
-    /** For ADMIN only (enforced in AdminController). Account data, no health data. */
+    /**
+     * For ADMIN only (enforced in AdminController): account data, no health data. Every filter is optional. q is
+     * looked for in the email and in "first last", ignoring case; % and _ in it are plain characters. Oldest first.
+     */
     @Transactional(readOnly = true)
-    public List<AdminUserResponse> listUsers() {
-        return userRepository.findAllByOrderByIdAsc().stream().map(AdminUserResponse::from).toList();
+    public PageResponse<AdminUserResponse> searchUsers(String q, Role role, Boolean active, int page, int size) {
+        Pageable pageable = LogRules.page(page, size);
+        String pattern = SearchText.likePattern(q);
+        return PageResponse.from(userRepository.search(role, active, pattern, pageable), AdminUserResponse::from);
     }
 
     /**

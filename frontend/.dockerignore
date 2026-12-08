@@ -1,0 +1,13 @@
+# Only what the web build needs goes into the panel image's build (Dockerfile.panel).
+build/
+.dart_tool/
+.idea/
+android/
+ios/
+linux/
+macos/
+windows/
+test/
+*.iml
+.env
+.env.*

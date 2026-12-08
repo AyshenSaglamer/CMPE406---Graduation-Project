@@ -48,6 +48,13 @@ public class PatientAccessRepository {
         return Boolean.TRUE.equals(allowed);
     }
 
+    /** True if the account has a patient profile (only PATIENT accounts do; clinical rows reference it). */
+    public boolean hasPatientProfile(long userId) {
+        Boolean exists = jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM patient_profiles WHERE user_id = :user)",
+                Map.of("user", userId), Boolean.class);
+        return Boolean.TRUE.equals(exists);
+    }
+
     /** Which of these permissions the viewer has for the patient (same rule as canAccess), in one query. */
     public Set<String> grantedPermissions(long viewerId, long patientId, Collection<String> permissions) {
         return new HashSet<>(jdbc.queryForList(

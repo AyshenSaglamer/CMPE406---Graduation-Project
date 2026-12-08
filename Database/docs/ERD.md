@@ -26,6 +26,7 @@ erDiagram
         timestamptz expires_at
         timestamptz created_at
         timestamptz updated_at
+        boolean manages_patient
     }
     clinician_profiles {
         bigint user_id PK
@@ -55,8 +56,6 @@ erDiagram
     patient_profiles {
         bigint user_id PK
         varchar diabetes_type
-        date date_of_birth
-        varchar sex
         numeric height_cm
         numeric weight_kg
         smallint diagnosis_year
@@ -72,6 +71,9 @@ erDiagram
         varchar research_patient_id
         timestamptz created_at
         timestamptz updated_at
+        varchar smoking_status
+        varchar alcohol_use
+        boolean hypoglycemia_unawareness
     }
     refresh_tokens {
         bigint id PK
@@ -96,6 +98,10 @@ erDiagram
         boolean is_active
         timestamptz created_at
         timestamptz updated_at
+        numeric target_hba1c_pct
+        numeric carb_ratio_g_per_unit
+        numeric correction_factor_mgdl_per_unit
+        numeric basal_units_per_day
     }
     user_settings {
         bigint user_id PK
@@ -114,7 +120,6 @@ erDiagram
         varchar email
         varchar password_hash
         varchar role
-        varchar full_name
         varchar phone
         boolean is_active
         boolean is_demo
@@ -126,6 +131,11 @@ erDiagram
         timestamptz last_login_at
         timestamptz created_at
         timestamptz updated_at
+        varchar first_name
+        varchar last_name
+        date date_of_birth
+        varchar gender
+        varchar full_name
     }
     users ||--o{ care_relationships : "invited_by"
     users ||--o{ care_relationships : "member_id"
@@ -207,7 +217,7 @@ erDiagram
     lab_results {
         bigint id PK
         bigint patient_id FK
-        varchar test_type
+        varchar test_type FK
         numeric value
         varchar unit
         timestamptz taken_at
@@ -216,6 +226,8 @@ erDiagram
         text notes
         timestamptz created_at
         timestamptz updated_at
+        uuid client_uuid
+        timestamptz deleted_at
     }
     meal_log_items {
         bigint id PK
@@ -249,8 +261,6 @@ erDiagram
     patient_profiles {
         bigint user_id PK
         varchar diabetes_type
-        date date_of_birth
-        varchar sex
         numeric height_cm
         numeric weight_kg
         smallint diagnosis_year
@@ -266,6 +276,9 @@ erDiagram
         varchar research_patient_id
         timestamptz created_at
         timestamptz updated_at
+        varchar smoking_status
+        varchar alcohol_use
+        boolean hypoglycemia_unawareness
     }
     symptom_logs {
         bigint id PK
@@ -321,6 +334,7 @@ erDiagram
         timestamptz follow_up_due_at
         timestamptz follow_up_completed_at
         timestamptz created_at
+        bigint resolved_by FK
     }
     clinician_profiles {
         bigint user_id PK
@@ -380,8 +394,6 @@ erDiagram
     patient_profiles {
         bigint user_id PK
         varchar diabetes_type
-        date date_of_birth
-        varchar sex
         numeric height_cm
         numeric weight_kg
         smallint diagnosis_year
@@ -397,6 +409,9 @@ erDiagram
         varchar research_patient_id
         timestamptz created_at
         timestamptz updated_at
+        varchar smoking_status
+        varchar alcohol_use
+        boolean hypoglycemia_unawareness
     }
     recommendations {
         bigint id PK
@@ -438,7 +453,6 @@ erDiagram
         varchar email
         varchar password_hash
         varchar role
-        varchar full_name
         varchar phone
         boolean is_active
         boolean is_demo
@@ -450,10 +464,16 @@ erDiagram
         timestamptz last_login_at
         timestamptz created_at
         timestamptz updated_at
+        varchar first_name
+        varchar last_name
+        date date_of_birth
+        varchar gender
+        varchar full_name
     }
     users ||--o{ alerts : "acknowledged_by"
     patient_profiles ||--o{ alerts : "patient_id"
     reminder_events ||--o{ alerts : "reminder_event_id"
+    users ||--o{ alerts : "resolved_by"
     users ||--o{ clinician_profiles : "user_id"
     medications ||--o{ medication_intakes : "medication_id"
     patient_profiles ||--o{ medication_intakes : "patient_id"
@@ -525,8 +545,6 @@ erDiagram
     patient_profiles {
         bigint user_id PK
         varchar diabetes_type
-        date date_of_birth
-        varchar sex
         numeric height_cm
         numeric weight_kg
         smallint diagnosis_year
@@ -542,6 +560,9 @@ erDiagram
         varchar research_patient_id
         timestamptz created_at
         timestamptz updated_at
+        varchar smoking_status
+        varchar alcohol_use
+        boolean hypoglycemia_unawareness
     }
     reports {
         bigint id PK
@@ -564,7 +585,6 @@ erDiagram
         varchar email
         varchar password_hash
         varchar role
-        varchar full_name
         varchar phone
         boolean is_active
         boolean is_demo
@@ -576,6 +596,11 @@ erDiagram
         timestamptz last_login_at
         timestamptz created_at
         timestamptz updated_at
+        varchar first_name
+        varchar last_name
+        date date_of_birth
+        varchar gender
+        varchar full_name
     }
     patient_profiles ||--o{ ai_conversations : "patient_id"
     ai_conversations ||--o{ ai_messages : "conversation_id"

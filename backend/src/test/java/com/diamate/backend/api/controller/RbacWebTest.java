@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -49,6 +50,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
+import com.diamate.backend.api.dto.request.CreateClinicianRequest;
 import com.diamate.backend.api.dto.response.AdminUserResponse;
 import com.diamate.backend.api.dto.response.CareTeamPatientResponse;
 import com.diamate.backend.api.dto.response.CareTeamPatientSummaryResponse;
@@ -67,6 +69,7 @@ import com.diamate.backend.security.ProblemDetailSecurityHandler;
 import com.diamate.backend.security.RoleAccessDeniedEvent;
 import com.diamate.backend.security.SecurityConfig;
 import com.diamate.backend.service.AlertService;
+import com.diamate.backend.service.AuthService;
 import com.diamate.backend.service.DependentService;
 import com.diamate.backend.service.PatientService;
 import com.diamate.backend.service.UserService;
@@ -103,6 +106,9 @@ class RbacWebTest {
 
     @MockitoBean
     private UserService userService;
+
+    @MockitoBean
+    private AuthService authService;
 
     @MockitoBean
     private PatientService patientService;
@@ -324,6 +330,42 @@ class RbacWebTest {
     }
 
     @Test
+    void adminCreatesAClinicianAccount() throws Exception {
+        CreateClinicianRequest request = new CreateClinicianRequest("Ayşe", "Demir", "ayse.demir@example.com",
+                "TempPass42");
+        when(authService.createClinician(ADMIN_ID, request)).thenReturn(new AdminUserResponse(
+                43L, "Ayşe", "Demir", "ayse.demir@example.com", Role.CLINICIAN, true, false, Instant.now(), null));
+
+        as(post("/api/v1/admin/clinicians").contentType(MediaType.APPLICATION_JSON).content(
+                "{\"firstName\":\"Ayşe\",\"lastName\":\"Demir\",\"email\":\"ayse.demir@example.com\","
+                        + "\"password\":\"TempPass42\"}"), ADMIN_ID, Role.ADMIN)
+                .andExpect(status().isCreated())
+                .andExpect(header().string(HttpHeaders.LOCATION, "http://localhost/api/v1/admin/users/43"))
+                .andExpect(jsonPath("$.id").value(43))
+                .andExpect(jsonPath("$.role").value("CLINICIAN"))
+                .andExpect(jsonPath("$.password").doesNotExist());
+        verify(authService).createClinician(ADMIN_ID, request); // the admin's id comes from the token
+    }
+
+    @Test
+    void creatingAClinicianNeedsAdminAndAValidBody() throws Exception {
+        String body = "{\"firstName\":\"Ayşe\",\"lastName\":\"Demir\",\"email\":\"a@example.com\","
+                + "\"password\":\"TempPass42\"}";
+        for (long id : new long[] { PATIENT_ID, CLINICIAN_ID, CAREGIVER_ID }) {
+            as(post("/api/v1/admin/clinicians").contentType(MediaType.APPLICATION_JSON).content(body), id, roleOf(id))
+                    .andExpect(status().isForbidden());
+        }
+        as(post("/api/v1/admin/clinicians").contentType(MediaType.APPLICATION_JSON).content(
+                "{\"firstName\":\"\",\"lastName\":\"Demir\",\"email\":\"not-an-email\",\"password\":\"short\"}"),
+                ADMIN_ID, Role.ADMIN)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.firstName").value("First name is required"))
+                .andExpect(jsonPath("$.errors.email").value("Email format is invalid"))
+                .andExpect(jsonPath("$.errors.password").value("Password must be at least 8 characters"));
+        verifyNoInteractions(authService);
+    }
+
+    @Test
     void careTeamAlertsAreForCliniciansAndCaregiversOnly() throws Exception {
         when(alertService.careTeamAlerts(anyLong(), isNull(), eq(0),
                 eq(50))).thenReturn(new PageResponse<>(List.of(), 0, 50, 0, 0));
@@ -340,13 +382,33 @@ class RbacWebTest {
 
     @Test
     void adminCanListUsers() throws Exception {
-        when(userService.listUsers()).thenReturn(List.of(new AdminUserResponse(
-                1L, "DiaMate", "Admin", "admin@diamate.example", Role.ADMIN, true, true, Instant.now(), null)));
+        when(userService.searchUsers(null, null, null, 0, 50)).thenReturn(new PageResponse<>(List.of(
+                new AdminUserResponse(1L, "DiaMate", "Admin", "admin@diamate.example", Role.ADMIN, true, true,
+                        Instant.now(), null)), 0, 50, 1, 1));
 
         as(get("/api/v1/admin/users"), ADMIN_ID, Role.ADMIN)
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].email").value("admin@diamate.example"))
-                .andExpect(jsonPath("$[0].dateOfBirth").doesNotExist());
+                .andExpect(jsonPath("$.items[0].email").value("admin@diamate.example"))
+                .andExpect(jsonPath("$.items[0].dateOfBirth").doesNotExist())
+                .andExpect(jsonPath("$.totalElements").value(1));
+    }
+
+    @Test
+    void adminSearchPassesTheFiltersThrough() throws Exception {
+        when(userService.searchUsers("ayşe", Role.CLINICIAN, false, 1, 20))
+                .thenReturn(new PageResponse<>(List.of(), 1, 20, 0, 0));
+
+        as(get("/api/v1/admin/users").param("q", "ayşe").param("role", "CLINICIAN").param("active", "false")
+                .param("page", "1").param("size", "20"), ADMIN_ID, Role.ADMIN)
+                .andExpect(status().isOk());
+        verify(userService).searchUsers("ayşe", Role.CLINICIAN, false, 1, 20);
+    }
+
+    @Test
+    void anUnknownRoleFilterIs400() throws Exception {
+        as(get("/api/v1/admin/users").param("role", "DOCTOR"), ADMIN_ID, Role.ADMIN)
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(userService);
     }
 
     // ---------- /care-team/patients: CLINICIAN and CAREGIVER ----------

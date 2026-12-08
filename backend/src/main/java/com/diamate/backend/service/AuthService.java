@@ -14,14 +14,17 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.diamate.backend.api.dto.request.CreateClinicianRequest;
 import com.diamate.backend.api.dto.request.LoginRequest;
 import com.diamate.backend.api.dto.request.RefreshRequest;
 import com.diamate.backend.api.dto.request.RegisterRequest;
 import com.diamate.backend.entity.AuthSession.RevokeReason;
+import com.diamate.backend.api.dto.response.AdminUserResponse;
 import com.diamate.backend.api.dto.response.AuthResponse;
 import com.diamate.backend.api.dto.response.UserResponse;
 import com.diamate.backend.entity.ClinicianProfile;
 import com.diamate.backend.entity.DiabetesType;
+import com.diamate.backend.entity.Gender;
 import com.diamate.backend.entity.PatientProfile;
 import com.diamate.backend.entity.Role;
 import com.diamate.backend.entity.User;
@@ -90,6 +93,10 @@ public class AuthService {
         if (request.role() == Role.ADMIN) {
             throw new RegistrationNotAllowedException("ADMIN accounts cannot be self-registered");
         }
+        // Doctors do not sign up themselves: an ADMIN opens their account (createClinician).
+        if (request.role() == Role.CLINICIAN) {
+            throw new RegistrationNotAllowedException("CLINICIAN accounts are created by an administrator");
+        }
         if (ageOn(request.dateOfBirth(), LocalDate.now(clock)) < MIN_SELF_REGISTRATION_AGE) {
             throw new RegistrationNotAllowedException("You must be at least " + MIN_SELF_REGISTRATION_AGE + " years old to register");
         }
@@ -97,18 +104,59 @@ public class AuthService {
             throw new InvalidFieldException("dateOfBirth",
                     "Date of birth must not be more than " + MAX_AGE_YEARS + " years ago");
         }
-        // 72-byte limit, common passwords, password = email (400 with an error on the "password" field)
-        passwordPolicy.check(request.password(), request.email());
+        User saved = createAccount(request.firstName(), request.lastName(), request.dateOfBirth(), request.gender(),
+                request.role(), request.email(), request.password());
+        auditService.registered(saved.getId(), saved.getRole().name(), saved.isActive());
+        return UserResponse.from(saved);
+    }
 
-        String email = normalizeEmail(request.email());
+    /**
+     * POST /admin/clinicians (ADMIN only, enforced in AdminController): opens an active CLINICIAN account with the
+     * temporary password the admin chose, and its clinician_profiles row. Birth date and gender stay empty. The audit
+     * row names the admin as the actor and the new account as the entity.
+     */
+    @Transactional
+    public AdminUserResponse createClinician(long adminId, CreateClinicianRequest request) {
+        User saved = createAccount(request.firstName(), request.lastName(), null, null, Role.CLINICIAN,
+                request.email(), request.password());
+        auditService.clinicianCreated(adminId, saved.getId());
+        return AdminUserResponse.from(saved);
+    }
+
+    /** Same rule as RegisterRequest's @Size, for a password that does not come through a request (the seed). */
+    static final int MIN_PASSWORD_LENGTH = 8;
+
+    /**
+     * The first ADMIN of an empty installation (FirstAdminSeeder, from environment variables): active, password rules
+     * as for any account, audited as ADMIN_SEEDED. Returns the new account's id.
+     */
+    @Transactional
+    public long createFirstAdmin(String firstName, String lastName, String email, String password) {
+        if (password.length() < MIN_PASSWORD_LENGTH) {
+            throw new InvalidFieldException("password", "Password must be at least " + MIN_PASSWORD_LENGTH + " characters");
+        }
+        User saved = createAccount(firstName, lastName, null, null, Role.ADMIN, email, password);
+        auditService.adminSeeded(saved.getId());
+        return saved.getId();
+    }
+
+    /**
+     * Shared by self-registration, the admin's clinician form and the first-admin seed: password rules, a unique normalized email, the user
+     * row and the profile row its role needs. Every account starts active; an ADMIN can stop one with
+     * PATCH /admin/users/{id}/status.
+     */
+    private User createAccount(String firstName, String lastName, LocalDate dateOfBirth, Gender gender, Role role,
+            String rawEmail, String password) {
+        // 72-byte limit, common passwords, password = email (400 with an error on the "password" field)
+        passwordPolicy.check(password, rawEmail);
+
+        String email = normalizeEmail(rawEmail);
         if (userRepository.existsByEmail(email)) {
             throw new EmailAlreadyRegisteredException();
         }
 
-        User user = new User(request.firstName().trim(), request.lastName().trim(), request.dateOfBirth(), request.gender(),
-        		request.role(), email, passwordEncoder.encode(request.password()));
-        // Every role starts active. (A clinician used to wait for an ADMIN's approval; that step was dropped because
-        // the app has no admin screen. An ADMIN can still stop an account with PATCH /admin/users/{id}/status.)
+        User user = new User(firstName.trim(), lastName.trim(), dateOfBirth, gender, role, email,
+                passwordEncoder.encode(password));
         User saved;
         try {
         	/**
@@ -136,8 +184,7 @@ public class AuthService {
         if (saved.getRole() == Role.CLINICIAN) {
             clinicianProfileRepository.save(new ClinicianProfile(saved.getId()));
         }
-        auditService.registered(saved.getId(), saved.getRole().name(), saved.isActive());
-        return UserResponse.from(saved);
+        return saved;
     }
 
     /**

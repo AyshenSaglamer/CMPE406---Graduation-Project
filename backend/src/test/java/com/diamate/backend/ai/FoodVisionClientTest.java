@@ -145,6 +145,20 @@ class FoodVisionClientTest {
                 });
     }
 
+    @Test
+    void aServiceThatAcceptsButNeverAnswersIs503AfterTheReadTimeout() throws Exception {
+        // A hung service: the connection is accepted, no answer ever comes (final checklist: this was a 502).
+        try (java.net.ServerSocket hung = new java.net.ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress())) {
+            FoodVisionProperties properties = new FoodVisionProperties("http://127.0.0.1:" + hung.getLocalPort(),
+                    Duration.ofSeconds(1), Duration.ofMillis(300));
+            FoodVisionClient client = new FoodVisionClient(new AiClientConfig().foodVisionRestClient(properties));
+
+            assertThatThrownBy(() -> client.predict(IMAGE, "meal.jpg", MediaType.IMAGE_JPEG))
+                    .isInstanceOfSatisfying(FoodVisionException.class,
+                            e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {
             "{\"success\":true,\"model\":\"ResNet50\",\"top_predictions\":[]}",

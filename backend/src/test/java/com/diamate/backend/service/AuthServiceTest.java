@@ -35,9 +35,11 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import com.diamate.backend.api.dto.request.CreateClinicianRequest;
 import com.diamate.backend.api.dto.request.LoginRequest;
 import com.diamate.backend.api.dto.request.RefreshRequest;
 import com.diamate.backend.api.dto.request.RegisterRequest;
+import com.diamate.backend.api.dto.response.AdminUserResponse;
 import com.diamate.backend.api.dto.response.AuthResponse;
 import com.diamate.backend.api.dto.response.UserResponse;
 import com.diamate.backend.entity.AuthSession;
@@ -145,37 +147,110 @@ class AuthServiceTest {
     }
 
     @Test
-    void registeringAClinicianAlsoCreatesTheirClinicianProfile() {
-        when(userRepository.existsByEmail(anyString())).thenReturn(false);
-        when(userRepository.saveAndFlush(any(User.class))).thenAnswer(invocation -> withId(invocation.getArgument(0), 43L));
+    void registerRejectsClinicianWithoutTouchingTheDatabase() {
+        // Doctors do not sign up themselves: an ADMIN creates their account (createClinician).
+        assertThatThrownBy(() -> authService.register(
+                register("Dr", "Test", "dr@example.com", Role.CLINICIAN, ADULT_BIRTH_DATE)))
+                .isInstanceOf(RegistrationNotAllowedException.class);
 
-        authService.register(register("Dr", "Test", "dr@example.com", Role.CLINICIAN, ADULT_BIRTH_DATE));
-
-        // Treatment plans, prescriptions and recommendations point to clinician_profiles.
-        ArgumentCaptor<ClinicianProfile> profile = ArgumentCaptor.forClass(ClinicianProfile.class);
-        verify(clinicianProfileRepository).save(profile.capture());
-        assertThat(profile.getValue().getUserId()).isEqualTo(43L);
-        verifyNoInteractions(patientProfileRepository);
-        // Audited with the role and the active flag (no name, email or password).
-        verify(auditService).registered(43L, "CLINICIAN", true);
+        verifyNoInteractions(userRepository, clinicianProfileRepository, auditService);
     }
 
     @Test
-    void everyRoleStartsActive() {
-        // No admin approval step: a clinician can log in right after registering, like patients and caregivers.
+    void everySelfRegisteredRoleStartsActive() {
         when(userRepository.existsByEmail(anyString())).thenReturn(false);
         when(userRepository.saveAndFlush(any(User.class))).thenAnswer(invocation -> withId(invocation.getArgument(0), 43L));
 
-        authService.register(register("Dr", "Test", "dr@example.com", Role.CLINICIAN, ADULT_BIRTH_DATE));
         authService.register(register("Ayşe", "Yılmaz", "ayse@example.com", Role.PATIENT, ADULT_BIRTH_DATE));
         authService.register(register("Care", "Giver", "care@example.com", Role.CAREGIVER, ADULT_BIRTH_DATE));
 
         ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
-        verify(userRepository, times(3)).saveAndFlush(saved.capture());
+        verify(userRepository, times(2)).saveAndFlush(saved.capture());
         assertThat(saved.getAllValues()).extracting(User::getRole, User::isActive).containsExactly(
-                tuple(Role.CLINICIAN, true),
                 tuple(Role.PATIENT, true),
                 tuple(Role.CAREGIVER, true));
+    }
+
+    // ---------- createClinician (ADMIN) ----------
+
+    @Test
+    void createClinicianSavesAnActiveClinicianWithProfileAndAudit() {
+        when(userRepository.existsByEmail("dr.ayse@example.com")).thenReturn(false);
+        when(userRepository.saveAndFlush(any(User.class))).thenAnswer(invocation -> withId(invocation.getArgument(0), 43L));
+
+        AdminUserResponse response = authService.createClinician(7L,
+                new CreateClinicianRequest(" Ayşe ", " Demir ", " Dr.Ayse@Example.COM ", "TempPass42"));
+
+        ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).saveAndFlush(saved.capture());
+        User user = saved.getValue();
+        assertThat(user.getRole()).isEqualTo(Role.CLINICIAN);
+        assertThat(user.isActive()).isTrue();
+        assertThat(user.getFirstName()).isEqualTo("Ayşe");
+        assertThat(user.getLastName()).isEqualTo("Demir");
+        assertThat(user.getEmail()).isEqualTo("dr.ayse@example.com");
+        assertThat(passwordEncoder.matches("TempPass42", user.getPasswordHash())).isTrue();
+        // Not asked by the admin form: the doctor's birth date and gender stay empty.
+        assertThat(user.getDateOfBirth()).isNull();
+        assertThat(user.getGender()).isNull();
+
+        ArgumentCaptor<ClinicianProfile> profile = ArgumentCaptor.forClass(ClinicianProfile.class);
+        verify(clinicianProfileRepository).save(profile.capture());
+        assertThat(profile.getValue().getUserId()).isEqualTo(43L);
+        verifyNoInteractions(patientProfileRepository);
+        // The admin is the actor of the audit row; the new account is its entity.
+        verify(auditService).clinicianCreated(7L, 43L);
+        assertThat(response.id()).isEqualTo(43L);
+        assertThat(response.role()).isEqualTo(Role.CLINICIAN);
+    }
+
+    // ---------- createFirstAdmin (startup seed) ----------
+
+    @Test
+    void theFirstAdminIsAnActiveAdminAndAudited() {
+        when(userRepository.existsByEmail("admin@example.com")).thenReturn(false);
+        when(userRepository.saveAndFlush(any(User.class))).thenAnswer(invocation -> withId(invocation.getArgument(0), 1L));
+
+        authService.createFirstAdmin("DiaMate", "Admin", "Admin@Example.com", "Admin-Pass-8421");
+
+        ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).saveAndFlush(saved.capture());
+        assertThat(saved.getValue().getRole()).isEqualTo(Role.ADMIN);
+        assertThat(saved.getValue().isActive()).isTrue();
+        assertThat(saved.getValue().getEmail()).isEqualTo("admin@example.com");
+        assertThat(passwordEncoder.matches("Admin-Pass-8421", saved.getValue().getPasswordHash())).isTrue();
+        verifyNoInteractions(patientProfileRepository, clinicianProfileRepository);
+        verify(auditService).adminSeeded(1L);
+    }
+
+    @Test
+    void theFirstAdminFollowsThePasswordPolicy() {
+        assertThatThrownBy(() -> authService.createFirstAdmin("DiaMate", "Admin", "admin@example.com", "password"))
+                .isInstanceOf(InvalidFieldException.class);
+        // No request validation runs for an environment variable, so the length rule is checked here too.
+        assertThatThrownBy(() -> authService.createFirstAdmin("DiaMate", "Admin", "admin@example.com", "Ab-12"))
+                .isInstanceOf(InvalidFieldException.class).hasMessageContaining("8");
+        verifyNoInteractions(userRepository, auditService);
+    }
+
+    @Test
+    void createClinicianRejectsATakenEmail() {
+        when(userRepository.existsByEmail("taken@example.com")).thenReturn(true);
+
+        assertThatThrownBy(() -> authService.createClinician(7L,
+                new CreateClinicianRequest("Dr", "Test", "TAKEN@example.com", "TempPass42")))
+                .isInstanceOf(EmailAlreadyRegisteredException.class);
+        verify(userRepository, never()).saveAndFlush(any());
+        verifyNoInteractions(auditService);
+    }
+
+    @Test
+    void createClinicianAppliesThePasswordPolicy() {
+        // The temporary password follows the same rules as any password (here: equal to the email).
+        assertThatThrownBy(() -> authService.createClinician(7L,
+                new CreateClinicianRequest("Dr", "Test", "dr@example.com", "dr@example.com")))
+                .isInstanceOf(InvalidFieldException.class);
+        verifyNoInteractions(userRepository, auditService);
     }
 
     @Test
@@ -233,7 +308,7 @@ class AuthServiceTest {
     @Test
     void minimumAgeAppliesToEveryRole() {
         LocalDate fifteenYearsOld = TODAY.minusYears(15);
-        for (Role role : new Role[] { Role.PATIENT, Role.CAREGIVER, Role.CLINICIAN }) {
+        for (Role role : new Role[] { Role.PATIENT, Role.CAREGIVER }) {
             assertThatThrownBy(() -> authService.register(
                     register("Young", "User", "young@example.com", role, fifteenYearsOld)))
                     .isInstanceOf(RegistrationNotAllowedException.class);
@@ -268,7 +343,7 @@ class AuthServiceTest {
         when(userRepository.saveAndFlush(any(User.class))).thenThrow(new DataIntegrityViolationException("duplicate key", new SQLException("duplicate key value violates unique constraint", "23505")));
 
         assertThatThrownBy(() -> authService.register(
-                register("X", "Y", "race@example.com", Role.CLINICIAN, ADULT_BIRTH_DATE)))
+                register("X", "Y", "race@example.com", Role.CAREGIVER, ADULT_BIRTH_DATE)))
                 .isInstanceOf(EmailAlreadyRegisteredException.class);
         verifyNoInteractions(patientProfileRepository);
     }
@@ -279,7 +354,7 @@ class AuthServiceTest {
         when(userRepository.saveAndFlush(any(User.class))).thenThrow(new DataIntegrityViolationException("check violation", new SQLException("new row violates check constraint", "23514")));
 
         assertThatThrownBy(() -> authService.register(
-                register("X", "Y", "x@example.com", Role.CLINICIAN, ADULT_BIRTH_DATE)))
+                register("X", "Y", "x@example.com", Role.CAREGIVER, ADULT_BIRTH_DATE)))
                 .isInstanceOf(DataIntegrityViolationException.class); // a bug: 500 + server log, not a misleading 409
     }
 

@@ -1,4 +1,5 @@
-# Full DiaMate stack: Nginx (HTTPS) -> Spring Boot backend -> PostgreSQL, plus the FastAPI AI and food photo services.
+# Full DiaMate stack: Nginx (HTTPS) -> Spring Boot backend -> PostgreSQL, plus the FastAPI AI and food photo services
+# and the doctor & admin web panel (https://localhost:8443/panel/).
 #
 #   cp .env.example .env                 # set POSTGRES_PASSWORD, APP_DB_PASSWORD and JWT_SECRET
 #   ./nginx/make-dev-cert.sh             # self-signed certificate for local testing (nginx/ssl/, not in Git)
@@ -36,6 +37,18 @@ services:
       - ./nginx/ssl:/etc/nginx/ssl:ro
     depends_on:
       - backend
+      - panel
+    restart: unless-stopped
+
+  # The doctor & admin web panel (Flutter web, lib/main_web.dart) at https://<host>:<HTTPS_PORT>/panel/. Static files
+  # behind its own small Nginx; only the nginx service above reaches it. The image build compiles the panel, so a
+  # change in frontend needs "docker compose build panel".
+  panel:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.panel
+    expose:
+      - "8080"
     restart: unless-stopped
 
   backend:
@@ -57,10 +70,13 @@ services:
       # be short; a logout ends both at once (auth_sessions, V11).
       JWT_EXPIRATION: ${JWT_EXPIRATION:-15m}
       JWT_REFRESH_EXPIRATION: ${JWT_REFRESH_EXPIRATION:-30d}
-      # Swagger UI and /v3/api-docs: off unless asked for (see DiaMate/docs/DEVELOPER_GUIDE.md).
+      # Swagger UI and /v3/api-docs: off unless asked for (see backend/docs/DEVELOPER_GUIDE.md).
       API_DOCS_ENABLED: ${API_DOCS_ENABLED:-false}
       AI_SERVICE_BASE_URL: http://ai-service:8000
       FOOD_VISION_BASE_URL: http://food-vision:8001
+      # The first ADMIN, created at startup only while the database has none (FirstAdminSeeder). Empty: no seed.
+      DIAMATE_ADMIN_EMAIL: ${DIAMATE_ADMIN_EMAIL:-}
+      DIAMATE_ADMIN_PASSWORD: ${DIAMATE_ADMIN_PASSWORD:-}
     expose:
       - "8080"
     depends_on:
@@ -133,7 +149,9 @@ services:
       - ./Database/sql/10_grants.sql:/docker-entrypoint-initdb.d/07_10_grants.sql:ro
       - ./Database/docker/08_app_role_login.sql:/docker-entrypoint-initdb.d/08_app_role_login.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      # Over TCP (-h 127.0.0.1): while the init scripts run, the image's temporary server listens only on the Unix
+      # socket, so a socket check would report healthy too early and migrate would connect to a database still loading.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
       retries: 20

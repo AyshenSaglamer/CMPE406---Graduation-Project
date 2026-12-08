@@ -1,0 +1,28 @@
+# The doctor & admin web panel (lib/main_web.dart) as static files behind a small Nginx. Built and run by the root
+# docker-compose.yml (service "panel"); the main Nginx passes https://<host>/panel/ to it. Build from this folder:
+#   docker build -f Dockerfile.panel -t diamate-panel .
+#
+# The panel calls the API on the address it was loaded from (API_SAME_ORIGIN), so the browser sends every request
+# to the same host and port: no CORS, and the token never goes to a second address.
+
+# ---- build: Flutter SDK, thrown away after the build ----
+# Newest stable Flutter image on ghcr.io (the team uses 3.50 locally); pubspec.lock needs Flutter >= 3.41.
+FROM ghcr.io/cirruslabs/flutter:3.44.0 AS build
+WORKDIR /app
+# Packages first: this layer is reused as long as pubspec.* does not change.
+COPY pubspec.yaml pubspec.lock ./
+RUN flutter pub get
+COPY . .
+# --base-href /panel/: every asset is loaded from under /panel/.
+# --no-web-resources-cdn: CanvasKit and fonts come from this server, not from Google's CDN, so the panel works on a
+# closed network and the browser does not tell a third party who opens a health data panel.
+RUN flutter build web -t lib/main_web.dart --release \
+      --base-href /panel/ \
+      --no-web-resources-cdn \
+      --dart-define=API_SAME_ORIGIN=true
+
+# ---- run: Nginx with the built files only ----
+FROM nginx:1.27-alpine
+COPY deploy/panel.nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=build /app/build/web /usr/share/nginx/html/panel
+EXPOSE 8080
