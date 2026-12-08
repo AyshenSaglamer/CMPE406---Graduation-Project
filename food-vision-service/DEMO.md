@@ -1,4 +1,4 @@
-# Food Vision: jüri demosu (Gün 7)
+# Food Vision: jüri demosu 
 
 Sözleşme **1.2 donduruldu** (7 Aralık). Demodan önce yalnız demoyu bozan hatalar düzeltilir; yeni alan, yeni eşik,
 yeni model yok. Bir eşik değişecekse önce `tools/e2e_check.py` yeniden çalıştırılır.
