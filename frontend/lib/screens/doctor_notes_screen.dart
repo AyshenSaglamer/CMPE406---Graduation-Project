@@ -108,7 +108,8 @@ class _DoctorNotesScreenState extends State<DoctorNotesScreen> {
         onRefresh: _load,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
+          padding: const EdgeInsets.fromLTRB(
+              18, 8, 18, AiChatButton.scrollClearance),
           children: [
             const Text(
               'Notes and recommendations from the doctors on your care team.',
