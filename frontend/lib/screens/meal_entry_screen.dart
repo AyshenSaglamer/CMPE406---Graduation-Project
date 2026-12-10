@@ -52,6 +52,10 @@ class _MealEntryScreenState extends State<MealEntryScreen> {
   /// several photos were used), sent only with AI_PHOTO.
   double? aiConfidence;
 
+  /// What the patient said about the photo model's guesses (all photos of
+  /// this meal), saved with the meal as aiFeedback; the backend takes 10.
+  final List<Map<String, dynamic>> aiFeedback = [];
+
   /// The carbs field holds the photo's rough estimate (not typed).
   bool carbsEstimated = false;
 
@@ -84,6 +88,8 @@ class _MealEntryScreenState extends State<MealEntryScreen> {
     _changed(() {
       mealDescriptionController.text =
           current.isEmpty ? result.description : '$current, ${result.description}';
+
+      aiFeedback.addAll(result.aiFeedback);
 
       final confidence = result.aiConfidence;
       if (confidence != null) {
@@ -214,6 +220,7 @@ class _MealEntryScreenState extends State<MealEntryScreen> {
         'source': fromPhoto ? 'AI_PHOTO' : 'MANUAL',
         if (fromPhoto) 'aiConfidence': ?aiConfidence,
         'clientUuid': clientUuid,
+        if (aiFeedback.isNotEmpty) 'aiFeedback': aiFeedback.take(10).toList(),
       }, patientId: widget.patientId) == null;
     } on ApiException catch (e) {
       if (!mounted) {

@@ -16,14 +16,39 @@ import java.util.List;
  * - multipleFoods: true when the photo service found two or more separate foods; then items is the better answer.
  * - items: each food region of the photo with its own guesses (at most 5 regions, empty when none were found).
  * - note: what the numbers are (shown to the patient).
+ * - isFood: false when the photo service says the photo shows no food: the app asks for another photo, but the
+ *   guesses are still listed and the patient may pick one. true when the service did not say (older service).
+ * - foodScore: the service's "this is food" score, 0..1, null when it did not say.
+ * - quality: the photo's quality (ok, issues: TOO_DARK / TOO_BRIGHT / BLURRY ...), null when the service did not say.
+ *   When quality.ok is false the app asks for a better photo, the guesses stay as for isFood false.
+ *   lowConfidence is true in both cases, so no guess is pre-selected.
+ * - modelVersion: the exact model build, e.g. "resnet50-3bc8900d", null when the service did not say.
+ * - confidenceLevel: HIGH (best guess >= 80 %: pre-selected, one-tap confirm), MEDIUM (50-80 %: best of 3
+ *   pre-selected) or LOW (< 50 %, same as lowConfidence by confidence: nothing pre-selected, no portion until the
+ *   patient picks a food). From the service, or worked out from the best guess for an older service.
  */
 public record FoodRecognitionResponse(String model, boolean lowConfidence, boolean requiresConfirmation,
-        List<Prediction> predictions, boolean multipleFoods, List<DetectedFood> items, String note) {
+        List<Prediction> predictions, boolean multipleFoods, List<DetectedFood> items, String note, boolean isFood,
+        Double foodScore, PhotoQuality quality, String modelVersion, String confidenceLevel) {
+
+    /** Without the food and quality flags (an older photo service). */
+    public FoodRecognitionResponse(String model, boolean lowConfidence, boolean requiresConfirmation,
+            List<Prediction> predictions, boolean multipleFoods, List<DetectedFood> items, String note) {
+        this(model, lowConfidence, requiresConfirmation, predictions, multipleFoods, items, note, true, null, null,
+                null, null);
+    }
 
     /** Without food regions (one dish for the whole photo). */
     public FoodRecognitionResponse(String model, boolean lowConfidence, boolean requiresConfirmation,
             List<Prediction> predictions, String note) {
         this(model, lowConfidence, requiresConfirmation, predictions, false, List.of(), note);
+    }
+
+    /**
+     * Whether the photo is good enough to recognize food on it. issues, upper case: TOO_DARK, TOO_BRIGHT, BLURRY (a
+     * later service may add more); empty when ok.
+     */
+    public record PhotoQuality(boolean ok, List<String> issues) {
     }
 
     /**
