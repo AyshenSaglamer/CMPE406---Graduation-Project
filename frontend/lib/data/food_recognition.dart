@@ -239,6 +239,28 @@ class FoodRecognition {
   /// Each food region with its own guesses; empty for one dish.
   final List<DetectedFood> items;
 
+  /// false when the photo service says the photo shows no food: another
+  /// photo is asked for, the guesses stay pickable. true when it did not say.
+  final bool isFood;
+
+  /// false when the photo is too dark, too bright or blurry (guesses stay
+  /// pickable, as for [isFood]). true when the service did not say.
+  final bool qualityOk;
+
+  /// "HIGH" (best guess pre-selected, one-tap confirm), "MEDIUM" (best of 3
+  /// pre-selected) or "LOW" (nothing pre-selected), null from an older
+  /// backend.
+  final String? confidenceLevel;
+
+  /// The service's "this is food" score, 0..1.
+  final double? foodScore;
+
+  /// What is wrong with the photo: "TOO_DARK", "TOO_BRIGHT", "BLURRY" ...
+  final List<String> qualityIssues;
+
+  /// The exact model build, e.g. "resnet50-3bc8900d".
+  final String? modelVersion;
+
   const FoodRecognition({
     this.model,
     required this.lowConfidence,
@@ -246,6 +268,12 @@ class FoodRecognition {
     this.note,
     this.multipleFoods = false,
     this.items = const [],
+    this.isFood = true,
+    this.qualityOk = true,
+    this.qualityIssues = const [],
+    this.modelVersion,
+    this.confidenceLevel,
+    this.foodScore,
   });
 
   factory FoodRecognition.fromJson(Map<String, dynamic> json) {
@@ -255,8 +283,20 @@ class FoodRecognition {
     ].where((p) => p.food.isNotEmpty).toList()
       ..sort((a, b) => b.confidence.compareTo(a.confidence));
 
+    final quality = json['quality'];
+    final qualityMap = quality is Map<String, dynamic> ? quality : null;
+
     return FoodRecognition(
       model: json['model'] as String?,
+      isFood: json['isFood'] as bool? ?? true,
+      qualityOk: qualityMap?['ok'] as bool? ?? true,
+      qualityIssues: [
+        for (final issue in qualityMap?['issues'] as List<dynamic>? ?? const [])
+          if (issue is String) issue,
+      ],
+      modelVersion: json['modelVersion'] as String?,
+      confidenceLevel: json['confidenceLevel'] as String?,
+      foodScore: (json['foodScore'] as num?)?.toDouble(),
       lowConfidence: json['lowConfidence'] as bool? ??
           (predictions.isEmpty || predictions.first.confidence < 0.5),
       predictions: predictions,
@@ -267,6 +307,30 @@ class FoodRecognition {
           ?DetectedFood.fromJson(item),
       ],
     );
+  }
+
+  /// Why another photo is needed, or null when this one is usable.
+  String? get retakeReason {
+    const orPick = 'Or pick the right food below if it is listed.';
+    if (!isFood) {
+      return 'We could not find food in this photo. Retake it closer to '
+          'your plate. $orPick';
+    }
+    if (qualityOk) {
+      return null;
+    }
+    final tips = [
+      if (qualityIssues.contains('TOO_DARK'))
+        'The photo is too dark: try somewhere brighter.',
+      if (qualityIssues.contains('TOO_BRIGHT'))
+        'The photo is too bright: try turning the flash off.',
+      if (qualityIssues.contains('BLURRY'))
+        'The photo is blurry: hold the phone still and retake it.',
+    ];
+    final what = tips.isEmpty
+        ? 'The photo is not clear enough: retake it.'
+        : tips.join(' ');
+    return '$what $orPick';
   }
 
   /// Show the foods on the plate one by one instead of one guess list.

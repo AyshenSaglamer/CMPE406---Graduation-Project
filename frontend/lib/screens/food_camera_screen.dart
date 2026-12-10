@@ -71,7 +71,16 @@ class FoodPhotoResult {
   /// several for a plate), empty if they only typed.
   final List<ConfirmedFood> confirmedFoods;
 
-  const FoodPhotoResult({required this.foods, this.confirmedFoods = const []});
+  /// What the patient said about the model's guesses, sent with the meal as
+  /// its aiFeedback (ai_feedback table): one entry per food, with the
+  /// model's best guess and what the patient chose or typed instead.
+  final List<Map<String, dynamic>> aiFeedback;
+
+  const FoodPhotoResult({
+    required this.foods,
+    this.confirmedFoods = const [],
+    this.aiFeedback = const [],
+  });
 
   /// The first confirmed food, null if they only typed.
   FoodPrediction? get confirmed =>
@@ -177,6 +186,9 @@ class _FoodCameraScreenState extends State<FoodCameraScreen> {
   /// The backend's note on the numbers (shown under the guesses).
   String? recognitionNote;
 
+  /// The whole answer of the last recognition, for the feedback.
+  FoodRecognition? recognition;
+
   /// Foods typed by hand, kept in the order added.
   final List<String> manual = [];
 
@@ -244,6 +256,7 @@ class _FoodCameraScreenState extends State<FoodCameraScreen> {
       }
 
       setState(() {
+        recognition = found;
         predictions = found.predictions;
         selected = found.suggested?.food;
         portion = 'MEDIUM';
@@ -252,7 +265,7 @@ class _FoodCameraScreenState extends State<FoodCameraScreen> {
             : [];
         recognitionNote = found.note;
         stage = _Stage.results;
-        notice = found.predictions.isEmpty
+        notice = found.retakeReason ?? (found.predictions.isEmpty
             ? 'No food was recognised in this photo. Add what you ate below.'
             : plate.isNotEmpty
                 ? (plate.any((c) => !c.included)
@@ -262,7 +275,7 @@ class _FoodCameraScreenState extends State<FoodCameraScreen> {
                 : found.lowConfidence
                     ? 'DiaMate is not sure about this photo. Pick the right '
                         'food if it is listed, or add it below.'
-                    : null;
+                    : null);
       });
     } on FoodRecognitionUnavailable {
       if (!mounted) {
@@ -270,6 +283,7 @@ class _FoodCameraScreenState extends State<FoodCameraScreen> {
       }
 
       setState(() {
+        recognition = null;
         predictions = [];
         selected = null;
         plate = [];
@@ -283,6 +297,7 @@ class _FoodCameraScreenState extends State<FoodCameraScreen> {
       }
 
       setState(() {
+        recognition = null;
         predictions = [];
         selected = null;
         plate = [];
@@ -338,6 +353,50 @@ class _FoodCameraScreenState extends State<FoodCameraScreen> {
     return foods;
   }
 
+  /// One entry per food: the model's best guess and what the patient chose
+  /// (the same food when they confirmed it). One dish with no guess picked
+  /// but a food typed counts as corrected to the first typed food. Unticked
+  /// plate foods say nothing about the guess and are left out.
+  List<Map<String, dynamic>> get _feedback {
+    final found = recognition;
+    if (found == null) {
+      return const [];
+    }
+
+    Map<String, dynamic> entry(
+      FoodPrediction best,
+      String corrected, {
+      String? level,
+    }) => {
+      'predictedFood': best.food,
+      'confidence': best.confidence,
+      'confidenceLevel': ?level,
+      'isFood': found.isFood,
+      'foodScore': ?found.foodScore,
+      'correctedFood': corrected.length > 150
+          ? corrected.substring(0, 150)
+          : corrected,
+      'modelVersion': ?found.modelVersion,
+    };
+
+    if (plate.isNotEmpty) {
+      // The photo's level is for the whole plate: the backend works out each
+      // food's own level from its confidence.
+      return [
+        for (final choice in plate)
+          if (choice.included)
+            entry(choice.item.predictions.first, choice.prediction.food),
+      ];
+    }
+    if (predictions.isEmpty) {
+      return const [];
+    }
+    final chosen = _confirmed?.food ?? (manual.isEmpty ? null : manual.first);
+    return chosen == null
+        ? const []
+        : [entry(predictions.first, chosen, level: found.confidenceLevel)];
+  }
+
   void _useFoods() {
     final foods = _chosenFoods;
     if (foods.isEmpty) {
@@ -346,7 +405,11 @@ class _FoodCameraScreenState extends State<FoodCameraScreen> {
 
     Navigator.pop(
       context,
-      FoodPhotoResult(foods: foods, confirmedFoods: _confirmedFoods),
+      FoodPhotoResult(
+        foods: foods,
+        confirmedFoods: _confirmedFoods,
+        aiFeedback: _feedback,
+      ),
     );
   }
 
@@ -719,6 +782,7 @@ class _FoodCameraScreenState extends State<FoodCameraScreen> {
               onPressed: () => setState(() {
                 stage = _Stage.choose;
                 photo = null;
+                recognition = null;
                 predictions = [];
                 selected = null;
                 portion = 'MEDIUM';

@@ -19,6 +19,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
@@ -26,6 +27,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.diamate.backend.api.dto.request.ActivityLogRequest;
+import com.diamate.backend.api.dto.request.AiFeedbackRequest;
 import com.diamate.backend.api.dto.request.EntrySource;
 import com.diamate.backend.api.dto.request.MealEntrySource;
 import com.diamate.backend.api.dto.request.MealLogRequest;
@@ -34,12 +36,14 @@ import com.diamate.backend.api.dto.response.MealLogResponse;
 import com.diamate.backend.entity.ActivityIntensity;
 import com.diamate.backend.entity.ActivityLog;
 import com.diamate.backend.entity.ActivitySource;
+import com.diamate.backend.entity.AiFeedback;
 import com.diamate.backend.entity.MealLog;
 import com.diamate.backend.entity.MealSource;
 import com.diamate.backend.entity.MealType;
 import com.diamate.backend.exception.InvalidFieldException;
 import com.diamate.backend.exception.ResourceNotFoundException;
 import com.diamate.backend.repository.ActivityLogRepository;
+import com.diamate.backend.repository.AiFeedbackRepository;
 import com.diamate.backend.repository.InsulinLogRepository;
 import com.diamate.backend.repository.MealLogRepository;
 import com.diamate.backend.repository.PatientAccessRepository;
@@ -63,6 +67,9 @@ class MealAndActivityLogServiceTest {
     private InsulinLogRepository insulinRepository;
 
     @Mock
+    private AiFeedbackRepository feedbackRepository;
+
+    @Mock
     private PatientAccessRepository patientAccessRepository;
 
     @Mock
@@ -75,7 +82,7 @@ class MealAndActivityLogServiceTest {
     void setUp() {
         HealthDataAccess access = new HealthDataAccess(patientAccessRepository, auditService);
         Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
-        mealService = new MealLogService(mealRepository, insulinRepository, access, clock);
+        mealService = new MealLogService(mealRepository, insulinRepository, feedbackRepository, access, clock);
         activityService = new ActivityLogService(activityRepository, access, clock);
     }
 
@@ -125,6 +132,53 @@ class MealAndActivityLogServiceTest {
         assertThat(meal.aiConfidence()).isEqualByComparingTo("0.912");
         assertThat(withoutConfidence.source()).isEqualTo(MealSource.AI_PHOTO);
         assertThat(withoutConfidence.aiConfidence()).isNull();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void aPhotoMealSavesTheFeedbackLinkedToTheMealAndTheUser() {
+        when(mealRepository.saveAndFlush(any(MealLog.class))).thenAnswer(invocation -> withId(invocation.getArgument(0)));
+
+        MealLogResponse meal = mealService.create(PATIENT, PATIENT, new MealLogRequest(MealType.DINNER, EARLIER,
+                "Lahmacun, Ayran", new BigDecimal("60"), null, null, null, null, MealEntrySource.AI_PHOTO,
+                new BigDecimal("0.412"), null, List.of(
+                        new AiFeedbackRequest("pizza", 0.41234, "LOW", true, 0.97, "lahmacun", "resnet50-3bc8900d"),
+                        new AiFeedbackRequest("ayran", 0.91, null, null, null, " ayran ", null)))).log();
+
+        ArgumentCaptor<List<AiFeedback>> saved = ArgumentCaptor.forClass(List.class);
+        verify(feedbackRepository).saveAll(saved.capture());
+        assertThat(saved.getValue()).hasSize(2);
+        AiFeedback corrected = saved.getValue().get(0);
+        assertThat(corrected.getUserId()).isEqualTo(PATIENT);
+        assertThat(corrected.getMealLogId()).isEqualTo(meal.id());
+        assertThat(corrected.getPredictedFood()).isEqualTo("pizza");
+        assertThat(corrected.getConfidence()).isEqualByComparingTo("0.4123");
+        assertThat(corrected.getConfidenceLevel()).isEqualTo("low");
+        assertThat(corrected.isFood()).isTrue();
+        assertThat(corrected.getFoodScore()).isEqualByComparingTo("0.97");
+        assertThat(corrected.getCorrectedFood()).isEqualTo("lahmacun");
+        assertThat(corrected.getModelVersion()).isEqualTo("resnet50-3bc8900d");
+        // An older answer: level from the confidence, food unless the service said otherwise.
+        AiFeedback confirmed = saved.getValue().get(1);
+        assertThat(confirmed.getConfidenceLevel()).isEqualTo("high");
+        assertThat(confirmed.isFood()).isTrue();
+        assertThat(confirmed.getFoodScore()).isNull();
+        assertThat(confirmed.getCorrectedFood()).isEqualTo("ayran");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void aTypedCorrectionIsSavedWithAManualMeal() {
+        when(mealRepository.saveAndFlush(any(MealLog.class))).thenAnswer(invocation -> withId(invocation.getArgument(0)));
+
+        mealService.create(PATIENT, PATIENT, new MealLogRequest(MealType.LUNCH, EARLIER, "Mantı", null, null, null,
+                null, null, MealEntrySource.MANUAL, null, null,
+                List.of(new AiFeedbackRequest("ravioli", 0.38, "LOW", true, 0.9, "Mantı", null))));
+
+        ArgumentCaptor<List<AiFeedback>> saved = ArgumentCaptor.forClass(List.class);
+        verify(feedbackRepository).saveAll(saved.capture());
+        assertThat(saved.getValue()).singleElement()
+                .satisfies(f -> assertThat(f.getCorrectedFood()).isEqualTo("Mantı"));
     }
 
     @Test
