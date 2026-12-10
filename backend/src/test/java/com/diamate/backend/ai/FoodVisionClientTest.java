@@ -85,6 +85,42 @@ class FoodVisionClientTest {
     }
 
     @Test
+    void readsTheContract12FoodAndQualityFlags() {
+        server.expect(requestTo(BASE_URL + "/predict-food"))
+                .andRespond(withSuccess("""
+                        {"success":true,"model":"ResNet50","top_predictions":[{"food":"pizza","confidence":0.9}],
+                         "is_food":true,"food_score":0.97,
+                         "quality":{"ok":true,"issues":[],"brightness":0.45,"blur_score":210.3},
+                         "confidence_level":"high","model_version":"resnet50-3bc8900d","contract_version":"1.2"}
+                        """, MediaType.APPLICATION_JSON));
+
+        FastApiFoodResult result = client().predict(IMAGE, "meal.jpg", MediaType.IMAGE_JPEG);
+
+        assertThat(result.isFood()).isTrue();
+        assertThat(result.foodScore()).isEqualTo(0.97);
+        assertThat(result.quality().ok()).isTrue();
+        assertThat(result.quality().blurScore()).isEqualTo(210.3);
+        assertThat(result.modelVersion()).isEqualTo("resnet50-3bc8900d");
+        assertThat(result.contractVersion()).isEqualTo("1.2");
+        assertThat(result.confidenceLevel()).isEqualTo("high");
+        assertThat(result.photoUsable()).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            // Not food / poor quality is a 200 with the flags and the guesses (contract 1.2).
+            "{\"success\":true,\"top_predictions\":[{\"food\":\"pizza\",\"confidence\":0.2}],\"is_food\":false,\"food_score\":0.03,\"quality\":{\"ok\":true,\"issues\":[]},\"confidence_level\":\"low\"}",
+            "{\"success\":true,\"top_predictions\":[{\"food\":\"pizza\",\"confidence\":0.6}],\"is_food\":true,\"quality\":{\"ok\":false,\"issues\":[\"too_dark\"]}}"
+    })
+    void aPhotoFlaggedAsNotFoodOrPoorIsAnAnswerNotAnError(String body) {
+        server.expect(requestTo(BASE_URL + "/predict-food")).andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+
+        FastApiFoodResult result = client().predict(IMAGE, "meal.jpg", MediaType.IMAGE_JPEG);
+
+        assertThat(result.photoUsable()).isFalse();
+    }
+
+    @Test
     void anImageTheServiceRefusesIsA422WithItsReason() {
         server.expect(requestTo(BASE_URL + "/predict-food"))
                 .andRespond(withStatus(HttpStatus.BAD_REQUEST).contentType(MediaType.APPLICATION_JSON)
@@ -178,6 +214,14 @@ class FoodVisionClientTest {
             "{\"success\":true,\"top_predictions\":[{\"food\":\"pizza\",\"confidence\":0.9}],\"items\":[{\"box\":[0,0,1,1],\"top_predictions\":[]}]}",
             "{\"success\":true,\"top_predictions\":[{\"food\":\"pizza\",\"confidence\":0.9}],\"items\":[{\"box\":[0,0,1,1],\"detector_label\":\"<b>\",\"top_predictions\":[{\"food\":\"pizza\",\"confidence\":0.9}]}]}",
             "{\"success\":true,\"top_predictions\":[{\"food\":\"pizza\",\"confidence\":0.9}],\"items\":[null]}",
+            // Contract 1.1 flags out of range or of an odd shape.
+            "{\"success\":true,\"top_predictions\":[{\"food\":\"pizza\",\"confidence\":0.9}],\"food_score\":1.2}",
+            "{\"success\":true,\"top_predictions\":[{\"food\":\"pizza\",\"confidence\":0.9}],\"model_version\":\"<b>x</b>\"}",
+            "{\"success\":true,\"top_predictions\":[{\"food\":\"pizza\",\"confidence\":0.9}],\"quality\":{\"ok\":false,\"issues\":[\"Too Dark!\"]}}",
+            "{\"success\":true,\"top_predictions\":[{\"food\":\"pizza\",\"confidence\":0.9}],\"confidence_level\":\"very high\"}",
+            // Guesses are always sent, also for a photo flagged as not food or poor.
+            "{\"success\":true,\"top_predictions\":[],\"is_food\":true,\"quality\":{\"ok\":true,\"issues\":[]}}",
+            "{\"success\":true,\"top_predictions\":[],\"is_food\":false,\"quality\":{\"ok\":false,\"issues\":[\"blurry\"]}}",
             "[]",
             "not json"
     })

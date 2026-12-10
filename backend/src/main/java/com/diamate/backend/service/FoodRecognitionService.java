@@ -31,7 +31,9 @@ import com.diamate.backend.repository.FoodCatalogRepository;
  * the nutrition of the confirmed foods.
  *
  * 1. recognize: the photo is checked here, sent to the service and forgotten (not stored by the backend, the service
- *    keeps it in memory). The model's guesses, for the whole photo and for each food region, get approximate
+ *    keeps it in memory; no file, EXIF or GPS data of it is kept anywhere). A photo the service flags as not food or
+ *    as too dark / bright / blurry keeps its guesses, with the flags, so the app can ask for another photo while the
+ *    patient may still pick one; no guess is pre-selected then. The model's guesses, for the whole photo and for each food region, get approximate
  *    nutrition and portion options from food_catalog.
  * 2. search: the "wrong food?" picker.
  * 3. nutrition: the patient's corrected foods and amounts -> nutrition per food and for the meal.
@@ -47,6 +49,9 @@ public class FoodRecognitionService {
 
     /** Below this the best guess is not suggested as the answer (FoodRecognitionResponse.lowConfidence). */
     static final double LOW_CONFIDENCE = 0.5;
+
+    /** From this the best guess is HIGH (contract 1.2 confidence_level), pre-selected for a one-tap confirm. */
+    static final double HIGH_CONFIDENCE = 0.8;
 
     /** At most this many search results. */
     static final int MAX_SEARCH_RESULTS = 20;
@@ -86,15 +91,37 @@ public class FoodRecognitionService {
                 regionGuesses.stream().flatMap(List::stream)).map(FastApiFoodResult.Prediction::food).toList());
 
         List<FoodRecognitionResponse.Prediction> predictions = predictions(guesses, catalog);
+        boolean usable = result.photoUsable();
         List<FoodRecognitionResponse.DetectedFood> items = new ArrayList<>();
         for (int i = 0; i < regions.size(); i++) {
             List<FoodRecognitionResponse.Prediction> regionPredictions = predictions(regionGuesses.get(i), catalog);
             items.add(new FoodRecognitionResponse.DetectedFood(regions.get(i).box(),
-                    regionPredictions.getFirst().confidence() < LOW_CONFIDENCE, regionPredictions));
+                    regionPredictions.getFirst().confidence() < LOW_CONFIDENCE || !usable, regionPredictions));
         }
-        boolean lowConfidence = predictions.getFirst().confidence() < LOW_CONFIDENCE;
+        double best = predictions.getFirst().confidence();
+        // Not food or a poor photo: the guesses are listed (the patient may still pick one) but none is pre-selected.
+        boolean lowConfidence = best < LOW_CONFIDENCE || !usable;
         return new FoodRecognitionResponse(result.model(), lowConfidence, true, predictions, items.size() >= 2,
-                items, NOTE);
+                items, NOTE, result.food(), result.foodScore(), quality(result.quality()), result.modelVersion(),
+                confidenceLevel(result.confidenceLevel(), best));
+    }
+
+    /** HIGH / MEDIUM / LOW: the service's confidence_level, or the same rule on the best guess for an older service. */
+    static String confidenceLevel(String fromService, double best) {
+        if (fromService != null) {
+            return fromService.toUpperCase(Locale.ROOT);
+        }
+        return best >= HIGH_CONFIDENCE ? "HIGH" : best >= LOW_CONFIDENCE ? "MEDIUM" : "LOW";
+    }
+
+    /** The service's quality block for the app (issues in upper case), null when the service sent none. */
+    static FoodRecognitionResponse.PhotoQuality quality(FastApiFoodResult.Quality quality) {
+        if (quality == null) {
+            return null;
+        }
+        List<String> issues = quality.issues() == null ? List.of()
+                : quality.issues().stream().map(issue -> issue.toUpperCase(Locale.ROOT)).distinct().toList();
+        return new FoodRecognitionResponse.PhotoQuality(!Boolean.FALSE.equals(quality.ok()), issues);
     }
 
     /** Foods for the "wrong food?" picker, by display name or class name ("cig kofte", "Çiğ", "pizza"). */

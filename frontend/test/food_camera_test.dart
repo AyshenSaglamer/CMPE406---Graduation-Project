@@ -111,6 +111,10 @@ class FakeBackend {
       'multipleFoods': items.length >= 2,
       'items': items,
       'note': backendNote,
+      'isFood': true,
+      'foodScore': 0.97,
+      'confidenceLevel': lowConfidence ? 'LOW' : 'HIGH',
+      'modelVersion': 'resnet50-3bc8900d',
     });
   });
 
@@ -185,6 +189,60 @@ void main() {
 
       expect(result.suggested, isNull);
       expect(result.predictions.single.displayName, 'Apple pie');
+    });
+
+    test('a photo without food asks for another photo', () {
+      final result = FoodRecognition.fromJson({
+        'lowConfidence': true,
+        'confidenceLevel': 'HIGH',
+        'predictions': [
+          {'food': 'pizza', 'confidence': 0.9},
+        ],
+        'isFood': false,
+        'foodScore': 0.03,
+        'quality': {'ok': true, 'issues': []},
+        'modelVersion': 'resnet50-3bc8900d',
+      });
+
+      expect(result.isFood, isFalse);
+      expect(result.modelVersion, 'resnet50-3bc8900d');
+      expect(result.confidenceLevel, 'HIGH');
+      expect(result.foodScore, 0.03);
+      expect(result.predictions, hasLength(1)); // still pickable
+      expect(result.suggested, isNull);
+      expect(result.retakeReason, contains('could not find food'));
+    });
+
+    test('a poor photo names what is wrong with it', () {
+      final result = FoodRecognition.fromJson({
+        'lowConfidence': true,
+        'predictions': [],
+        'isFood': true,
+        'quality': {
+          'ok': false,
+          'issues': ['TOO_DARK', 'BLURRY'],
+        },
+      });
+
+      expect(result.qualityOk, isFalse);
+      expect(result.qualityIssues, ['TOO_DARK', 'BLURRY']);
+      expect(
+        result.retakeReason,
+        startsWith('The photo is too dark: try somewhere brighter. '
+            'The photo is blurry'),
+      );
+    });
+
+    test('an answer without the flags is a usable photo', () {
+      final result = FoodRecognition.fromJson({
+        'predictions': [
+          {'food': 'pizza', 'confidence': 0.9},
+        ],
+      });
+
+      expect(result.isFood, isTrue);
+      expect(result.qualityOk, isTrue);
+      expect(result.retakeReason, isNull);
     });
 
     test('sends the photo as multipart field "image"', () async {
@@ -296,6 +354,18 @@ void main() {
       expect(saved['aiConfidence'], 0.912);
       expect(saved['description'], 'Pizza');
       expect(saved['carbsG'], 49.5);
+      // The confirmed guess, for the photo model's ai_feedback.
+      expect(saved['aiFeedback'], [
+        {
+          'predictedFood': 'pizza',
+          'confidence': 0.9123,
+          'confidenceLevel': 'HIGH',
+          'isFood': true,
+          'foodScore': 0.97,
+          'correctedFood': 'pizza',
+          'modelVersion': 'resnet50-3bc8900d',
+        },
+      ]);
     });
 
     testWidgets('only one guess can be picked; a typed food is added',
@@ -346,6 +416,10 @@ void main() {
       expect(saved['source'], 'MANUAL');
       expect(saved.containsKey('aiConfidence'), isFalse);
       expect(saved['carbsG'], 30);
+      // Typed instead of the guess: a correction of the model's best guess.
+      final feedback = (saved['aiFeedback'] as List).single as Map;
+      expect(feedback['predictedFood'], 'pizza');
+      expect(feedback['correctedFood'], 'Lentil soup');
     });
 
     testWidgets('low confidence suggests nothing', (tester) async {

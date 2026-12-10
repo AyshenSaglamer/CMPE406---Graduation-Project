@@ -2,10 +2,12 @@ package com.diamate.backend.api.dto.request;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import com.diamate.backend.entity.MealType;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
@@ -60,5 +62,20 @@ public record MealLogRequest(
         @Digits(integer = 1, fraction = 3, message = "AI confidence can have at most 3 decimal places")
         BigDecimal aiConfidence,
 
-        UUID clientUuid) {
+        UUID clientUuid,
+
+        // Only on POST: the foods the patient confirmed or corrected after a meal photo (one per food, at most 10),
+        // saved to ai_feedback with this meal to measure the photo model. Any source: a patient who typed the food
+        // instead of picking a guess saves a MANUAL meal, and that correction counts most. Ignored on PUT and when the
+        // same clientUuid was already saved.
+        @Size(max = 10, message = "At most 10 AI feedback items")
+        List<@Valid @NotNull(message = "AI feedback item is required") AiFeedbackRequest> aiFeedback) {
+
+    /** Without photo feedback (manual entries, the assistant, tests). */
+    public MealLogRequest(MealType mealType, Instant eatenAt, String description, BigDecimal carbsG,
+            BigDecimal caloriesKcal, BigDecimal proteinG, BigDecimal fatG, String notes, MealEntrySource source,
+            BigDecimal aiConfidence, UUID clientUuid) {
+        this(mealType, eatenAt, description, carbsG, caloriesKcal, proteinG, fatG, notes, source, aiConfidence,
+                clientUuid, null);
+    }
 }

@@ -127,6 +127,23 @@ class AiFoodWebTest {
     }
 
     @Test
+    void aPoorPhotoAnswersWithTheFoodAndQualityFlags() throws Exception {
+        when(foodRecognitionService.recognize(any())).thenReturn(new FoodRecognitionResponse("ResNet50", true, true,
+                List.of(), false, List.of(), "Photo recognition can be wrong.", true, 0.81,
+                new FoodRecognitionResponse.PhotoQuality(false, List.of("TOO_DARK")), "resnet50-3bc8900d", "MEDIUM"));
+
+        as(PATIENT_ID, multipart(URL).file(PHOTO))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.isFood").value(true))
+                .andExpect(jsonPath("$.foodScore").value(0.81))
+                .andExpect(jsonPath("$.quality.ok").value(false))
+                .andExpect(jsonPath("$.quality.issues[0]").value("TOO_DARK"))
+                .andExpect(jsonPath("$.modelVersion").value("resnet50-3bc8900d"))
+                .andExpect(jsonPath("$.confidenceLevel").value("MEDIUM"))
+                .andExpect(jsonPath("$.predictions").isEmpty());
+    }
+
+    @Test
     void nutritionOfTheConfirmedFoods() throws Exception {
         when(foodRecognitionService.nutrition(any())).thenReturn(new FoodNutritionResponse(
                 List.of(new FoodNutritionResponse.Item(76, "pizza", "Pizza", new BigDecimal("150"),
