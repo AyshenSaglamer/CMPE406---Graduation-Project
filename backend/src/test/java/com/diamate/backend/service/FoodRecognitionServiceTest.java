@@ -207,6 +207,85 @@ class FoodRecognitionServiceTest {
     }
 
     @Test
+    void aPhotoThatIsNotFoodKeepsItsGuessesButPreSelectsNone() throws IOException {
+        when(client.predict(any(), any(), any())).thenReturn(new FastApiFoodResult(true, "ResNet50",
+                List.of(guess("pizza", 0.9)),
+                List.of(new FastApiFoodResult.Item(List.of(0.1, 0.1, 0.9, 0.9), "pizza", List.of(guess("pizza", 0.9)))),
+                false, 0.04, new FastApiFoodResult.Quality(true, List.of(), 0.5, 200.0), "high",
+                "resnet50-3bc8900d", "1.2"));
+        when(catalog.findByNameIn(anyCollection())).thenReturn(List.of(PIZZA));
+
+        FoodRecognitionResponse answer = service.recognize(photo("jpg"));
+
+        assertThat(answer.isFood()).isFalse();
+        assertThat(answer.foodScore()).isEqualTo(0.04);
+        assertThat(answer.predictions()).extracting(FoodRecognitionResponse.Prediction::food).containsExactly("pizza");
+        assertThat(answer.lowConfidence()).isTrue();
+        assertThat(answer.items().getFirst().lowConfidence()).isTrue();
+        assertThat(answer.confidenceLevel()).isEqualTo("HIGH");
+        assertThat(answer.modelVersion()).isEqualTo("resnet50-3bc8900d");
+    }
+
+    @Test
+    void aPoorPhotoNamesItsQualityIssuesAndPreSelectsNothing() throws IOException {
+        when(client.predict(any(), any(), any())).thenReturn(new FastApiFoodResult(true, "ResNet50",
+                List.of(guess("pizza", 0.7)), null, true, 0.8,
+                new FastApiFoodResult.Quality(false, List.of("too_bright", "blurry"), 0.95, 12.0), "medium",
+                "resnet50-3bc8900d", "1.2"));
+        when(catalog.findByNameIn(anyCollection())).thenReturn(List.of(PIZZA));
+
+        FoodRecognitionResponse answer = service.recognize(photo("jpg"));
+
+        assertThat(answer.isFood()).isTrue();
+        assertThat(answer.quality().ok()).isFalse();
+        assertThat(answer.quality().issues()).containsExactly("TOO_BRIGHT", "BLURRY");
+        assertThat(answer.predictions()).hasSize(1);
+        assertThat(answer.lowConfidence()).isTrue();
+        assertThat(answer.confidenceLevel()).isEqualTo("MEDIUM");
+    }
+
+    @Test
+    void aGoodPhotoPassesTheContract12FlagsOn() throws IOException {
+        when(client.predict(any(), any(), any())).thenReturn(new FastApiFoodResult(true, "ResNet50",
+                List.of(guess("pizza", 0.9)), null, true, 0.98,
+                new FastApiFoodResult.Quality(true, List.of(), 0.5, 200.0), "high", "resnet50-3bc8900d", "1.2"));
+        when(catalog.findByNameIn(anyCollection())).thenReturn(List.of(PIZZA));
+
+        FoodRecognitionResponse answer = service.recognize(photo("jpg"));
+
+        assertThat(answer.isFood()).isTrue();
+        assertThat(answer.foodScore()).isEqualTo(0.98);
+        assertThat(answer.quality()).isEqualTo(new FoodRecognitionResponse.PhotoQuality(true, List.of()));
+        assertThat(answer.modelVersion()).isEqualTo("resnet50-3bc8900d");
+        assertThat(answer.confidenceLevel()).isEqualTo("HIGH");
+        assertThat(answer.lowConfidence()).isFalse();
+        assertThat(answer.predictions()).extracting(FoodRecognitionResponse.Prediction::food).containsExactly("pizza");
+    }
+
+    @Test
+    void anOlderServiceCountsAsFoodWithoutQuality() throws IOException {
+        modelSays(guess("pizza", 0.9));
+        when(catalog.findByNameIn(anyCollection())).thenReturn(List.of(PIZZA));
+
+        FoodRecognitionResponse answer = service.recognize(photo("jpg"));
+
+        assertThat(answer.isFood()).isTrue();
+        assertThat(answer.foodScore()).isNull();
+        assertThat(answer.quality()).isNull();
+        assertThat(answer.modelVersion()).isNull();
+        assertThat(answer.confidenceLevel()).isEqualTo("HIGH"); // 0.9, worked out here
+    }
+
+    @Test
+    void anOlderServiceGetsTheConfidenceLevelFromTheBestGuess() {
+        assertThat(FoodRecognitionService.confidenceLevel(null, 0.8)).isEqualTo("HIGH");
+        assertThat(FoodRecognitionService.confidenceLevel(null, 0.79)).isEqualTo("MEDIUM");
+        assertThat(FoodRecognitionService.confidenceLevel(null, 0.5)).isEqualTo("MEDIUM");
+        assertThat(FoodRecognitionService.confidenceLevel(null, 0.49)).isEqualTo("LOW");
+        assertThat(FoodRecognitionService.confidenceLevel("low", 0.9)).isEqualTo("LOW");
+    }
+
+    @Test
     void oneRegionIsNotSeveralFoods() throws IOException {
         when(client.predict(any(), any(), any())).thenReturn(new FastApiFoodResult(true, "ResNet50",
                 List.of(guess("pizza", 0.9)),

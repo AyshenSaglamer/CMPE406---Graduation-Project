@@ -1,0 +1,42 @@
+# Build context of demo-all-in-one/Dockerfile (BuildKit reads <Dockerfile>.dockerignore next to the Dockerfile).
+# The context is the repository root, so everything is left out first and only what the image needs is let back in.
+# Secrets (.env, nginx/ssl/) and the large raw datasets (Dataset/sources) never go in.
+*
+
+!demo-all-in-one/
+!nginx/default.conf.template
+!nginx/make-dev-cert.sh
+
+!backend/pom.xml
+!backend/src/
+
+!frontend/
+frontend/build/
+frontend/.dart_tool/
+frontend/.idea/
+frontend/android/
+frontend/ios/
+frontend/linux/
+frontend/macos/
+frontend/windows/
+frontend/test/
+frontend/**/*.iml
+
+!ai-service/
+ai-service/venv/
+ai-service/.venv/
+ai-service/**/__pycache__/
+ai-service/.pytest_cache/
+ai-service/ml/models/*.joblib
+ai-service/tests/
+
+!food-vision-service/requirements.txt
+!food-vision-service/app.py
+!food-vision-service/models/
+
+!Database/
+!Dataset/unified/
+
+**/.env
+**/.env.*
+**/.DS_Store

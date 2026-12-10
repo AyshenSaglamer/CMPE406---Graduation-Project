@@ -1,6 +1,7 @@
 package com.diamate.backend.ai;
 
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -38,6 +39,16 @@ public class FoodVisionClient {
     /** Detector labels: COCO names such as "bowl" or "hot dog". */
     private static final Pattern DETECTOR_LABEL = Pattern.compile("[a-z0-9 _]{1,50}");
 
+    /** Quality issues ("too_dark", "too_bright", "blurry"; a later service may add more of the same shape). */
+    private static final Pattern QUALITY_ISSUE = Pattern.compile("[a-z_]{1,30}");
+
+    private static final Set<String> CONFIDENCE_LEVELS = Set.of("high", "medium", "low");
+
+    /** e.g. "resnet50-3bc8900d". */
+    private static final Pattern MODEL_VERSION = Pattern.compile("[A-Za-z0-9._-]{1,64}");
+
+    private static final int MAX_ISSUES = 10;
+
     /** The service sends at most 5 food regions; more is not an answer of ours. */
     static final int MAX_ITEMS = 10;
 
@@ -49,7 +60,8 @@ public class FoodVisionClient {
 
     /**
      * The model's best guesses for a photo that ImageFile has already checked (type, size). The answer is checked
-     * too: at least one prediction, each with a class name and a confidence between 0 and 1.
+     * too: at least one prediction, each with a class name and a confidence between 0 and 1 (also for a photo the
+     * service flagged as not food or of poor quality: contract 1.2 still sends every field).
      */
     public FastApiFoodResult predict(byte[] image, String filename, MediaType contentType) {
         // A plain MultiValueMap (FormHttpMessageConverter), as in AiClient.parseVoice.
@@ -101,11 +113,34 @@ public class FoodVisionClient {
         if (result == null || Boolean.FALSE.equals(result.success())) {
             return false;
         }
+        if (!validFlags(result)) {
+            return false;
+        }
         if (!validPredictions(result.topPredictions())) {
             return false;
         }
         List<FastApiFoodResult.Item> items = result.items();
         return items == null || items.size() <= MAX_ITEMS && items.stream().allMatch(FoodVisionClient::isValid);
+    }
+
+    /** The contract 1.1 / 1.2 fields, each optional. */
+    private static boolean validFlags(FastApiFoodResult result) {
+        if (result.foodScore() != null && !(result.foodScore() >= 0 && result.foodScore() <= 1)) {
+            return false;
+        }
+        if (result.confidenceLevel() != null && !CONFIDENCE_LEVELS.contains(result.confidenceLevel())) {
+            return false;
+        }
+        if (result.modelVersion() != null && !MODEL_VERSION.matcher(result.modelVersion()).matches()) {
+            return false;
+        }
+        FastApiFoodResult.Quality quality = result.quality();
+        if (quality == null) {
+            return true;
+        }
+        List<String> issues = quality.issues();
+        return issues == null || issues.size() <= MAX_ISSUES
+                && issues.stream().allMatch(i -> i != null && QUALITY_ISSUE.matcher(i).matches());
     }
 
     private static boolean isValid(FastApiFoodResult.Item item) {
