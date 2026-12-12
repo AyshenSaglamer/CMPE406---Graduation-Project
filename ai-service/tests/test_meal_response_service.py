@@ -163,3 +163,33 @@ def test_missing_meal_is_rejected():
                 }
             ],
         )
+
+
+def test_meal_response_safety_disclaimer():
+    glucose_logs = [
+        {
+            "measurementTime": "2026-12-03T11:45:00",
+            "glucoseValue": 110,
+        },
+        {
+            "measurementTime": "2026-12-03T14:00:00",
+            "glucoseValue": 145,
+        },
+    ]
+
+    result = analyze_meal_response(
+        _meal(),
+        glucose_logs,
+    )
+
+    disclaimer = result["disclaimer"].lower()
+
+    assert (
+        result["purpose"]
+        == "historical_meal_response_observation"
+    )
+    assert "does not establish" in disclaimer
+    assert "does not predict future" in disclaimer
+    assert "does not provide diagnosis" in disclaimer
+    assert "treatment" in disclaimer
+    assert "medication dosing advice" in disclaimer
