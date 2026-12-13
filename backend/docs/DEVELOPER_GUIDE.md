@@ -88,7 +88,7 @@ Oturumlar `auth_sessions` tablosundadır (V11): bir satır = bir cihazdaki bir g
    "errors": {"glucoseValue": "Must be a whole number"}}
   ```
   Formda gösterilecek mesaj `errors.<alan>`, genel mesaj `detail`.
-- **Durum kodları:** 401 token yok/geçersiz/oturum bitti · 403 rol uygun değil · 404 kayıt yok **ya da** erişim yok (bilerek aynı) · 409 çakışma · 413 gövde çok büyük · 429 çok fazla giriş denemesi (`Retry-After`) · 502/503 AI servisi hata verdi/kapalı.
+- **Durum kodları:** 401 token yok/geçersiz/oturum bitti · 403 rol uygun değil · 404 kayıt yok **ya da** erişim yok (bilerek aynı) · 409 çakışma · 413 gövde çok büyük · 429 çok fazla giriş denemesi ya da günün 6. yemek fotoğrafı (`Retry-After`) · 502/503 AI servisi hata verdi/kapalı.
 - **Listeler** sayfalıdır: `?page=0&size=50` (en fazla 200), cevap `{items, page, size, totalElements, totalPages}`. `from`/`to` verilmezse son 14 gün.
 - **Gövde sınırı:** 1 MB; ses kaydı 10 MB, yemek fotoğrafı 5 MB.
 
@@ -179,5 +179,6 @@ GitHub Actions: `ci.yml` her push/PR'da üç test takımını, `dependency-audit
 | iOS simülatör "SSL hatası" | Yerel CA simülatöre yüklenmemiş: `xcrun simctl keychain booted add-root-cert nginx/ssl/ca.crt` (sertifikalar `nginx/make-dev-cert.sh` ile üretilir) |
 | `/swagger-ui.html` 404 | `API_DOCS_ENABLED=true` değil (tam stack ve production'da varsayılan kapalı) |
 | `/ai/food` 503 | `food-vision-service` çalışmıyor ya da model dosyası (`best_resnet50_foodvision.pth`) eksik |
+| `/ai/food` 429 | Kullanıcı bugünkü 5 fotoğraf hakkını kullandı; gece yarısı (Europe/Istanbul) sıfırlanır |
 | Giriş 429 | Ya hesap kilitli (5 yanlış şifre, 15 dk) ya da Nginx'in IP başına giriş sınırı (`AUTH_RATE_LIMIT`) |
 | Backend açılmıyor: "Schema validation" | Entity ile migration'daki kolon tipi farklı (bölüm 9) |
