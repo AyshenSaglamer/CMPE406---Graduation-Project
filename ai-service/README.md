@@ -453,7 +453,226 @@ Sensitive patient information should not be committed to source control.
 The production architecture should use appropriate authorization, encrypted transport, secure secret management, and backend access controls.
 
 ---
+---
 
+## Smart Food Memory AI
+
+The Smart Food Memory module extends DiaMate with descriptive nutrition analytics based on structured meal history received from the Spring Boot backend.
+
+The AI service does not independently access the patient database. Relevant meal and glucose history is supplied by the backend through explicit integration contracts.
+
+The module currently provides:
+
+- 3-Day Nutrition Analysis
+- 7-Day Nutrition Analysis
+- What Changed? nutrition comparison
+- Smart Weekly Nutrition Summary
+- Nutrition Pattern Detection
+- Historical Meal Response Intelligence
+
+### 3-Day and 7-Day Nutrition Analysis
+
+Endpoint:
+
+```text
+POST /api/v1/integration/patient-nutrition-analysis
+```
+
+The endpoint summarizes structured meal records over a supported 3-day or 7-day period.
+
+The analysis includes:
+
+- Meal count
+- Daily nutrition totals
+- Period nutrition totals
+- Daily averages
+- Calories
+- Carbohydrates
+- Protein
+- Fat
+- Nutrition-data quality information
+
+The output describes logged or estimated nutrition history and must not be interpreted as a medical recommendation.
+
+### What Changed?
+
+Endpoint:
+
+```text
+POST /api/v1/integration/patient-nutrition-comparison
+```
+
+This endpoint compares two equivalent nutrition periods and reports descriptive changes in:
+
+- Calories
+- Carbohydrates
+- Protein
+- Fat
+
+For each nutrient, the service can report:
+
+- Previous value
+- Current value
+- Absolute change
+- Percentage change
+- Direction of change
+
+An increase or decrease is not classified as medically good or bad.
+
+### Smart Weekly Nutrition Summary
+
+Endpoint:
+
+```text
+POST /api/v1/integration/patient-weekly-nutrition-summary
+```
+
+The weekly summary transforms structured meal history into a neutral, patient-readable overview.
+
+It can include:
+
+- Seven-day nutrition averages
+- Meal count
+- Highest-carbohydrate day
+- Highest-energy day
+- Descriptive summary messages
+- Data-quality information
+
+Summary messages are designed to remain supportive and neutral.
+
+### Nutrition Pattern Detection
+
+Endpoint:
+
+```text
+POST /api/v1/integration/patient-nutrition-patterns
+```
+
+The nutrition-pattern module analyzes recent structured meal history for descriptive patterns.
+
+Patterns are derived only from the supplied historical data.
+
+Detected patterns are observations rather than diagnoses, causal conclusions, or treatment recommendations.
+
+### Historical Meal Response Intelligence
+
+Endpoint:
+
+```text
+POST /api/v1/integration/patient-meal-response
+```
+
+Meal Response Intelligence combines a selected historical meal with relevant glucose measurements to describe the observed glucose response around that meal.
+
+The analysis may use:
+
+- Meal time
+- Meal nutrition information
+- Pre-meal glucose observations
+- Post-meal glucose observations
+
+Its purpose is:
+
+```text
+historical_meal_response_observation
+```
+
+The result describes historical observations only.
+
+It:
+
+- Does not establish causation
+- Does not predict the patient's future glucose response
+- Does not provide a medical diagnosis
+- Does not recommend treatment
+- Does not provide medication or insulin dosing advice
+
+### Smart Food Memory Integration Flow
+
+```text
+Meal Photo
+    ↓
+Food Validation
+    ↓
+Food Recognition
+    ↓
+User Confirmation
+    ↓
+Portion / Nutrition
+    ↓
+Structured Meal
+    ↓
+Spring Boot Backend
+    ↓
+Meal History
+    ↓
+FastAPI AI Service
+    ↓
+3-Day / 7-Day Analysis
+    ↓
+What Changed?
+    ↓
+Weekly Summary
+    ↓
+Nutrition Patterns
+    ↓
+Historical Meal Response
+```
+
+### Integration API Contracts
+
+The Smart Food Memory integration uses typed Pydantic contracts between the Spring Boot backend and FastAPI AI service.
+
+Relevant request models include:
+
+```text
+BackendNutritionAnalysisRequest
+BackendNutritionComparisonRequest
+BackendMealResponseRequest
+BackendMealLog
+BackendGlucoseLog
+```
+
+These contracts allow the backend to remain responsible for patient data storage, authentication, authorization, and access control while the AI service performs descriptive analytics.
+
+### Safety and Uncertainty
+
+Smart Food Memory analytics follow the same safety boundaries as the rest of DiaMate AI.
+
+The module:
+
+- Uses historical logged data
+- Treats missing or incomplete nutrition information as a data-quality limitation
+- Does not classify nutrition changes as medically good or bad
+- Does not infer causation from associations
+- Does not predict definite future glucose values
+- Does not diagnose medical conditions
+- Does not prescribe treatment
+- Does not recommend medication or insulin doses
+- Does not replace professional medical judgment
+
+Nutrition values may originate from logged or estimated meal data and may therefore be approximate or incomplete.
+
+### Smart Food Memory Validation
+
+The Smart Food Memory AI integration has been validated with synthetic test data.
+
+The validation flow covers:
+
+```text
+3-Day Nutrition Analysis
+7-Day Nutrition Analysis
+What Changed?
+Smart Weekly Nutrition Summary
+Nutrition Pattern Detection
+Historical Meal Response
+```
+
+Automated regression tests additionally cover the Meal Response safety disclaimer and the AI service's safety boundaries.
+
+All development and validation data used for these integration tests should remain synthetic or non-identifying.
+
+---
 ## Safety
 
 DiaMate AI is designed as a **self-management support component**.
