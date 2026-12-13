@@ -4,8 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -16,12 +20,18 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.List;
 import java.util.zip.CRC32;
 
 import javax.imageio.ImageIO;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
@@ -33,8 +43,11 @@ import com.diamate.backend.api.dto.response.FoodNutritionResponse;
 import com.diamate.backend.api.dto.response.FoodRecognitionResponse;
 import com.diamate.backend.api.dto.response.FoodSearchResult;
 import com.diamate.backend.entity.FoodCatalogItem;
+import com.diamate.backend.exception.FoodVisionException;
 import com.diamate.backend.exception.InvalidFieldException;
+import com.diamate.backend.exception.TooManyRequestsException;
 import com.diamate.backend.repository.FoodCatalogRepository;
+import com.diamate.backend.repository.FoodPhotoUsageRepository;
 
 /** Food recognition: the checks of the photo (ImageFile) and how the model's guesses are turned into the answer. */
 class FoodRecognitionServiceTest {
@@ -44,9 +57,72 @@ class FoodRecognitionServiceTest {
     private static final FoodCatalogItem LAHMACUN = new FoodCatalogItem(130, "lahmacun", "Lahmacun", null, null, null,
             false);
 
+    private static final long USER = 5;
+
+    /** 21:30 UTC on 13 December is already 00:30 on the 14th in Istanbul: the day that counts is the local one. */
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-13T21:30:00Z"), ZoneId.of("Europe/Istanbul"));
+    private static final LocalDate TODAY = LocalDate.of(2026, 12, 14);
+
     private final FoodVisionClient client = mock(FoodVisionClient.class);
+    private final FoodPhotoUsageRepository usage = mock(FoodPhotoUsageRepository.class);
     private final FoodCatalogRepository catalog = mock(FoodCatalogRepository.class);
-    private final FoodRecognitionService service = new FoodRecognitionService(client, catalog);
+    private final FoodRecognitionService service = new FoodRecognitionService(client, catalog, usage, CLOCK);
+
+    @BeforeEach
+    void thereArePhotosLeftToday() {
+        when(usage.tryUse(anyLong(), any(), anyInt())).thenReturn(true);
+    }
+
+    // ---------- the daily limit ----------
+
+    @Test
+    void aPhotoUsesOneOfTodaysFive() throws IOException {
+        modelSays(guess("pizza", 0.9));
+
+        service.recognize(USER, photo("png"));
+
+        verify(usage).tryUse(USER, TODAY, 5);
+        verify(usage, never()).giveBack(anyLong(), any());
+    }
+
+    @Test
+    void withoutAPhotoLeftTheModelIsNotCalledAndRetryAfterIsTheNextLocalMidnight() throws IOException {
+        when(usage.tryUse(USER, TODAY, 5)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.recognize(USER, photo("png")))
+                .isInstanceOfSatisfying(TooManyRequestsException.class, limited -> {
+                    assertThat(limited).hasMessageContaining("5 meal photos");
+                    assertThat(limited.getRetryAfter()).isEqualTo(Duration.ofMinutes(23 * 60 + 30));
+                });
+        verifyNoInteractions(client);
+        verify(usage, never()).giveBack(anyLong(), any());
+    }
+
+    @Test
+    void aFileThatIsNotAPhotoIsNotCounted() {
+        assertThatThrownBy(() -> service.recognize(USER,
+                new MockMultipartFile("image", "meal.jpg", "image/jpeg", "%PDF-1.7".getBytes(StandardCharsets.UTF_8))))
+                .isInstanceOf(InvalidFieldException.class);
+        verifyNoInteractions(usage, client);
+    }
+
+    @Test
+    void aPhotoTheServiceCouldNotAnswerIsGivenBack() {
+        FoodVisionException down = FoodVisionException.unavailable(null);
+        when(client.predict(any(), any(), any())).thenThrow(down);
+
+        assertThatThrownBy(() -> service.recognize(USER, photo("png"))).isSameAs(down);
+        verify(usage).giveBack(USER, TODAY);
+    }
+
+    @Test
+    void aFailedGiveBackDoesNotHideTheRealError() {
+        FoodVisionException down = FoodVisionException.unavailable(null);
+        when(client.predict(any(), any(), any())).thenThrow(down);
+        doThrow(new IllegalStateException("database gone")).when(usage).giveBack(USER, TODAY);
+
+        assertThatThrownBy(() -> service.recognize(USER, photo("png"))).isSameAs(down);
+    }
 
     // ---------- answer ----------
 
@@ -55,7 +131,7 @@ class FoodRecognitionServiceTest {
         modelSays(guess("pizza", 0.91), guess("lahmacun", 0.06), guess("garlic_bread", 0.01));
         when(catalog.findByNameIn(anyCollection())).thenReturn(List.of(PIZZA, LAHMACUN));
 
-        FoodRecognitionResponse answer = service.recognize(photo("png"));
+        FoodRecognitionResponse answer = service.recognize(USER, photo("png"));
 
         assertThat(answer.model()).isEqualTo("ResNet50");
         assertThat(answer.requiresConfirmation()).isTrue();
@@ -93,7 +169,7 @@ class FoodRecognitionServiceTest {
         modelSays(guess("sushi", 0.1), guess("pizza", 0.4), guess("ramen", 0.2), guess("lokum", 0.3));
         when(catalog.findByNameIn(anyCollection())).thenReturn(List.of());
 
-        FoodRecognitionResponse answer = service.recognize(photo("jpg"));
+        FoodRecognitionResponse answer = service.recognize(USER, photo("jpg"));
 
         assertThat(answer.predictions()).extracting(FoodRecognitionResponse.Prediction::food)
                 .containsExactly("pizza", "lokum", "ramen");
@@ -104,7 +180,7 @@ class FoodRecognitionServiceTest {
         modelSays(guess("pizza", 0.49), guess("lahmacun", 0.3));
         when(catalog.findByNameIn(anyCollection())).thenReturn(List.of());
 
-        assertThat(service.recognize(photo("png")).lowConfidence()).isTrue();
+        assertThat(service.recognize(USER, photo("png")).lowConfidence()).isTrue();
     }
 
     // ---------- the photo ----------
@@ -115,7 +191,7 @@ class FoodRecognitionServiceTest {
         when(catalog.findByNameIn(anyCollection())).thenReturn(List.of());
         // A JPEG named .png and declared as octet-stream (phones do that) is sent as meal.jpg / image/jpeg.
         byte[] jpeg = imageBytes("jpg", 20, 10);
-        service.recognize(new MockMultipartFile("image", "../../etc/passwd.png", "application/octet-stream", jpeg));
+        service.recognize(USER, new MockMultipartFile("image", "../../etc/passwd.png", "application/octet-stream", jpeg));
 
         verify(client).predict(eq(jpeg), eq("meal.jpg"), eq(MediaType.IMAGE_JPEG));
     }
@@ -128,7 +204,7 @@ class FoodRecognitionServiceTest {
         System.arraycopy("RIFF".getBytes(StandardCharsets.US_ASCII), 0, webp, 0, 4);
         System.arraycopy("WEBPVP8 ".getBytes(StandardCharsets.US_ASCII), 0, webp, 8, 8);
 
-        service.recognize(new MockMultipartFile("image", "m.webp", "image/webp", webp));
+        service.recognize(USER, new MockMultipartFile("image", "m.webp", "image/webp", webp));
 
         verify(client).predict(any(), eq("meal.webp"), eq(MediaType.parseMediaType("image/webp")));
     }
@@ -192,7 +268,7 @@ class FoodRecognitionServiceTest {
                                 List.of(guess("lahmacun", 0.4), guess("pizza", 0.35))))));
         when(catalog.findByNameIn(anyCollection())).thenReturn(List.of(PIZZA, HAMBURGER, LAHMACUN));
 
-        FoodRecognitionResponse answer = service.recognize(photo("jpg"));
+        FoodRecognitionResponse answer = service.recognize(USER, photo("jpg"));
 
         assertThat(answer.multipleFoods()).isTrue();
         assertThat(answer.items()).hasSize(2);
@@ -215,7 +291,7 @@ class FoodRecognitionServiceTest {
                 "resnet50-3bc8900d", "1.2"));
         when(catalog.findByNameIn(anyCollection())).thenReturn(List.of(PIZZA));
 
-        FoodRecognitionResponse answer = service.recognize(photo("jpg"));
+        FoodRecognitionResponse answer = service.recognize(USER, photo("jpg"));
 
         assertThat(answer.isFood()).isFalse();
         assertThat(answer.foodScore()).isEqualTo(0.04);
@@ -234,7 +310,7 @@ class FoodRecognitionServiceTest {
                 "resnet50-3bc8900d", "1.2"));
         when(catalog.findByNameIn(anyCollection())).thenReturn(List.of(PIZZA));
 
-        FoodRecognitionResponse answer = service.recognize(photo("jpg"));
+        FoodRecognitionResponse answer = service.recognize(USER, photo("jpg"));
 
         assertThat(answer.isFood()).isTrue();
         assertThat(answer.quality().ok()).isFalse();
@@ -251,7 +327,7 @@ class FoodRecognitionServiceTest {
                 new FastApiFoodResult.Quality(true, List.of(), 0.5, 200.0), "high", "resnet50-3bc8900d", "1.2"));
         when(catalog.findByNameIn(anyCollection())).thenReturn(List.of(PIZZA));
 
-        FoodRecognitionResponse answer = service.recognize(photo("jpg"));
+        FoodRecognitionResponse answer = service.recognize(USER, photo("jpg"));
 
         assertThat(answer.isFood()).isTrue();
         assertThat(answer.foodScore()).isEqualTo(0.98);
@@ -267,7 +343,7 @@ class FoodRecognitionServiceTest {
         modelSays(guess("pizza", 0.9));
         when(catalog.findByNameIn(anyCollection())).thenReturn(List.of(PIZZA));
 
-        FoodRecognitionResponse answer = service.recognize(photo("jpg"));
+        FoodRecognitionResponse answer = service.recognize(USER, photo("jpg"));
 
         assertThat(answer.isFood()).isTrue();
         assertThat(answer.foodScore()).isNull();
@@ -292,7 +368,7 @@ class FoodRecognitionServiceTest {
                 List.of(new FastApiFoodResult.Item(List.of(0.1, 0.1, 0.9, 0.9), "pizza", List.of(guess("pizza", 0.9))))));
         when(catalog.findByNameIn(anyCollection())).thenReturn(List.of(PIZZA));
 
-        FoodRecognitionResponse answer = service.recognize(photo("jpg"));
+        FoodRecognitionResponse answer = service.recognize(USER, photo("jpg"));
 
         assertThat(answer.multipleFoods()).isFalse();
         assertThat(answer.items()).hasSize(1);
@@ -303,7 +379,7 @@ class FoodRecognitionServiceTest {
         modelSays(guess("pizza", 0.9));
         when(catalog.findByNameIn(anyCollection())).thenReturn(List.of(PIZZA));
 
-        FoodRecognitionResponse answer = service.recognize(photo("jpg"));
+        FoodRecognitionResponse answer = service.recognize(USER, photo("jpg"));
 
         assertThat(answer.items()).isEmpty();
         assertThat(answer.multipleFoods()).isFalse();
@@ -314,7 +390,7 @@ class FoodRecognitionServiceTest {
         modelSays(guess("hamburger", 0.9));
         when(catalog.findByNameIn(anyCollection())).thenReturn(List.of(HAMBURGER));
 
-        FoodRecognitionResponse.Prediction burger = service.recognize(photo("jpg")).predictions().getFirst();
+        FoodRecognitionResponse.Prediction burger = service.recognize(USER, photo("jpg")).predictions().getFirst();
 
         assertThat(burger.kcalPerServing()).isEqualByComparingTo("500.0");
         assertThat(burger.proteinGPerServing()).isEqualByComparingTo("26.0");
@@ -413,7 +489,7 @@ class FoodRecognitionServiceTest {
     // ---------- helpers ----------
 
     private void assertRefused(MockMultipartFile file, String message) {
-        assertThatThrownBy(() -> service.recognize(file))
+        assertThatThrownBy(() -> service.recognize(USER, file))
                 .isInstanceOfSatisfying(InvalidFieldException.class, e -> {
                     assertThat(e.getField()).isEqualTo("image");
                     assertThat(e.getMessage()).isEqualTo(message);

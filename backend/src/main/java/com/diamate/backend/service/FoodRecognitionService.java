@@ -1,6 +1,10 @@
 package com.diamate.backend.service;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.LocalDate;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -24,7 +28,9 @@ import com.diamate.backend.api.dto.response.FoodRecognitionResponse;
 import com.diamate.backend.api.dto.response.FoodSearchResult;
 import com.diamate.backend.entity.FoodCatalogItem;
 import com.diamate.backend.exception.InvalidFieldException;
+import com.diamate.backend.exception.TooManyRequestsException;
 import com.diamate.backend.repository.FoodCatalogRepository;
+import com.diamate.backend.repository.FoodPhotoUsageRepository;
 
 /**
  * Food Vision: food recognition from a meal photo (Ayşenur's food-vision-service: ResNet50 + YOLO food regions) and
@@ -53,6 +59,9 @@ public class FoodRecognitionService {
     /** From this the best guess is HIGH (contract 1.2 confidence_level), pre-selected for a one-tap confirm. */
     static final double HIGH_CONFIDENCE = 0.8;
 
+    /** Meal photos one user may send per day (the application's Clock: Europe/Istanbul). */
+    static final int MAX_PHOTOS_PER_DAY = 5;
+
     /** At most this many search results. */
     static final int MAX_SEARCH_RESULTS = 20;
 
@@ -67,18 +76,49 @@ public class FoodRecognitionService {
 
     private final FoodVisionClient foodVisionClient;
     private final FoodCatalogRepository foodCatalogRepository;
+    private final FoodPhotoUsageRepository photoUsage;
+    private final Clock clock;
 
-    public FoodRecognitionService(FoodVisionClient foodVisionClient, FoodCatalogRepository foodCatalogRepository) {
+    public FoodRecognitionService(FoodVisionClient foodVisionClient, FoodCatalogRepository foodCatalogRepository,
+            FoodPhotoUsageRepository photoUsage, Clock clock) {
         this.foodVisionClient = foodVisionClient;
         this.foodCatalogRepository = foodCatalogRepository;
+        this.photoUsage = photoUsage;
+        this.clock = clock;
+    }
+
+    /**
+     * At most MAX_PHOTOS_PER_DAY photos per signed-in user and day; the next one is a 429 and never reaches the model.
+     * The photo is counted before the model call, so parallel photos cannot pass the limit. A file that is not a
+     * usable photo is refused before it counts, and a photo that got no answer (service down, unreadable image) is
+     * given back. A dark, blurry or not-food photo was answered by the model, so it counts.
+     */
+    public FoodRecognitionResponse recognize(long userId, MultipartFile image) {
+        ImageFile file = ImageFile.check(image);
+        ZonedDateTime now = ZonedDateTime.now(clock);
+        LocalDate today = now.toLocalDate();
+        if (!photoUsage.tryUse(userId, today, MAX_PHOTOS_PER_DAY)) {
+            throw new TooManyRequestsException("You have used your " + MAX_PHOTOS_PER_DAY + " meal photos for today. "
+                    + "You can still add the meal without a photo.",
+                    Duration.between(now, today.plusDays(1).atStartOfDay(now.getZone())));
+        }
+        try {
+            return recognize(file);
+        } catch (RuntimeException failed) {
+            try {
+                photoUsage.giveBack(userId, today);
+            } catch (RuntimeException e) {
+                failed.addSuppressed(e); // the user should see why the photo failed, not this
+            }
+            throw failed;
+        }
     }
 
     /**
      * Not @Transactional on purpose: the model call can take seconds, and a transaction would hold a database
      * connection for all that time. The one catalog query runs in its own short read.
      */
-    public FoodRecognitionResponse recognize(MultipartFile image) {
-        ImageFile file = ImageFile.check(image);
+    private FoodRecognitionResponse recognize(ImageFile file) {
         FastApiFoodResult result = foodVisionClient.predict(file.bytes(), file.filename(), file.contentType());
 
         List<FastApiFoodResult.Prediction> guesses = best(result.topPredictions());

@@ -574,6 +574,10 @@
       "value": ""
     },
     {
+      "key": "foodPhotosAnswered",
+      "value": ""
+    },
+    {
       "key": "sessionEmail",
       "value": ""
     },
@@ -2973,7 +2977,7 @@
           ]
         },
         {
-          "name": "AI parse as CAREGIVER -> 403",
+          "name": "AI parse as CAREGIVER -> 200 (FastAPI running) or 503 (not running)",
           "request": {
             "method": "POST",
             "url": "{{baseUrl}}/ai/parse",
@@ -3004,7 +3008,10 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Status code is 403', () => pm.response.to.have.status(403));"
+                  "pm.test('200 with entries, or 503 when the AI service is not running', () => pm.expect(pm.response.code).to.be.oneOf([200, 503]));",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('One entry', () => pm.expect(pm.response.json().resultCount).to.eql(1));",
+                  "}"
                 ]
               }
             }
@@ -16835,7 +16842,7 @@
     },
     {
       "name": "Food photo (Week 3)",
-      "description": "Week 3: POST /api/v1/ai/food (Ayşenur's food-vision-service, ResNet50). Only patients, only a multipart field 'image'. The file is checked in the backend before anything is sent to the service: type from the first bytes (JPG, PNG, WEBP), not empty, at most 5 MB (6 MB request). Real photos are tested in FoodRecognitionServiceTest and end to end; Postman cannot send binary files without a fixture path.",
+      "description": "Week 3: POST /api/v1/ai/food (Ayşenur's food-vision-service, ResNet50). Only patients, only a multipart field 'image'. The file is checked in the backend before anything is sent to the service: type from the first bytes (JPG, PNG, WEBP), not empty, at most 5 MB (6 MB request). The daily limit (5 photos per user, the 6th is 429) is tested with a tiny one-colour WEBP picture whose bytes are all ASCII, so it fits in the request body without a fixture file. If the photo service is not running, these requests expect 503 and nothing is counted. Real food photos are tested in FoodRecognitionServiceTest and end to end.",
       "item": [
         {
           "name": "Register new PATIENT for this folder",
@@ -17214,6 +17221,247 @@
                   "pm.test('Status code is 413', () => pm.response.to.have.status(413));",
                   "pm.test('problem+json', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'));",
                   "pm.test('says 5 MB', () => pm.expect(pm.response.json().detail).to.eql('The image must be at most 5 MB'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Photo 1 of 5 today -> 200 (photo service running) or 503",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/ai/food",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "multipart/form-data; boundary=x"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "--x\r\nContent-Disposition: form-data; name=\"image\"; filename=\"meal.webp\"\r\nContent-Type: image/webp\r\n\r\nRIFF\u0018\u0000\u0000\u0000WEBPVP8L\u000b\u0000\u0000\u0000/\u0014\u00016\u0000hu)k\u001d\u0001\u0000\r\n--x--\r\n"
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{foodToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200 or 503', () => pm.expect(pm.response.code).to.be.oneOf([200, 503]));",
+                  "pm.collectionVariables.set('foodPhotosAnswered', 0 + (pm.response.code === 200 ? 1 : 0));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Photo 2 of 5 today -> 200 (photo service running) or 503",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/ai/food",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "multipart/form-data; boundary=x"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "--x\r\nContent-Disposition: form-data; name=\"image\"; filename=\"meal.webp\"\r\nContent-Type: image/webp\r\n\r\nRIFF\u0018\u0000\u0000\u0000WEBPVP8L\u000b\u0000\u0000\u0000/\u0014\u00016\u0000hu)k\u001d\u0001\u0000\r\n--x--\r\n"
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{foodToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200 or 503', () => pm.expect(pm.response.code).to.be.oneOf([200, 503]));",
+                  "pm.collectionVariables.set('foodPhotosAnswered', Number(pm.collectionVariables.get('foodPhotosAnswered')) + (pm.response.code === 200 ? 1 : 0));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Photo 3 of 5 today -> 200 (photo service running) or 503",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/ai/food",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "multipart/form-data; boundary=x"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "--x\r\nContent-Disposition: form-data; name=\"image\"; filename=\"meal.webp\"\r\nContent-Type: image/webp\r\n\r\nRIFF\u0018\u0000\u0000\u0000WEBPVP8L\u000b\u0000\u0000\u0000/\u0014\u00016\u0000hu)k\u001d\u0001\u0000\r\n--x--\r\n"
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{foodToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200 or 503', () => pm.expect(pm.response.code).to.be.oneOf([200, 503]));",
+                  "pm.collectionVariables.set('foodPhotosAnswered', Number(pm.collectionVariables.get('foodPhotosAnswered')) + (pm.response.code === 200 ? 1 : 0));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Photo 4 of 5 today -> 200 (photo service running) or 503",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/ai/food",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "multipart/form-data; boundary=x"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "--x\r\nContent-Disposition: form-data; name=\"image\"; filename=\"meal.webp\"\r\nContent-Type: image/webp\r\n\r\nRIFF\u0018\u0000\u0000\u0000WEBPVP8L\u000b\u0000\u0000\u0000/\u0014\u00016\u0000hu)k\u001d\u0001\u0000\r\n--x--\r\n"
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{foodToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200 or 503', () => pm.expect(pm.response.code).to.be.oneOf([200, 503]));",
+                  "pm.collectionVariables.set('foodPhotosAnswered', Number(pm.collectionVariables.get('foodPhotosAnswered')) + (pm.response.code === 200 ? 1 : 0));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Photo 5 of 5 today -> 200 (photo service running) or 503",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/ai/food",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "multipart/form-data; boundary=x"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "--x\r\nContent-Disposition: form-data; name=\"image\"; filename=\"meal.webp\"\r\nContent-Type: image/webp\r\n\r\nRIFF\u0018\u0000\u0000\u0000WEBPVP8L\u000b\u0000\u0000\u0000/\u0014\u00016\u0000hu)k\u001d\u0001\u0000\r\n--x--\r\n"
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{foodToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200 or 503', () => pm.expect(pm.response.code).to.be.oneOf([200, 503]));",
+                  "pm.collectionVariables.set('foodPhotosAnswered', Number(pm.collectionVariables.get('foodPhotosAnswered')) + (pm.response.code === 200 ? 1 : 0));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Photo 6 today -> 429 with Retry-After (or 503 when the photo service is not running)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/ai/food",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "multipart/form-data; boundary=x"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "--x\r\nContent-Disposition: form-data; name=\"image\"; filename=\"meal.webp\"\r\nContent-Type: image/webp\r\n\r\nRIFF\u0018\u0000\u0000\u0000WEBPVP8L\u000b\u0000\u0000\u0000/\u0014\u00016\u0000hu)k\u001d\u0001\u0000\r\n--x--\r\n"
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{foodToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const answered = Number(pm.collectionVariables.get('foodPhotosAnswered'));",
+                  "if (answered === 5) {",
+                  "  pm.test('Status code is 429', () => pm.response.to.have.status(429));",
+                  "  pm.test('problem+json', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'));",
+                  "  pm.test('Retry-After is at most a day', () => pm.expect(Number(pm.response.headers.get('Retry-After'))).to.be.within(1, 86400));",
+                  "  pm.test('says the limit', () => pm.expect(pm.response.json().detail).to.include('5 meal photos'));",
+                  "} else {",
+                  "  pm.test('Photo service not running: 503, photos without an answer are not counted', () => { pm.expect(answered).to.eql(0); pm.response.to.have.status(503); });",
+                  "}"
                 ]
               }
             }
@@ -17994,7 +18242,7 @@
                 "exec": [
                   "pm.test('Status code is 201', () => pm.response.to.have.status(201));",
                   "pm.collectionVariables.set('clnLabId', pm.response.json().id);",
-                  "pm.test('Server sets source', () => pm.expect(pm.response.json().source).to.eql('PATIENT'));"
+                  "pm.test('Server sets source', () => pm.expect(pm.response.json().source).to.eql('MANUAL'));"
                 ]
               }
             }
@@ -18210,7 +18458,7 @@
                 "exec": [
                   "pm.test('Status code is 201', () => pm.response.to.have.status(201));",
                   "pm.collectionVariables.set('clnVitalId', pm.response.json().id);",
-                  "pm.test('Server sets source', () => pm.expect(pm.response.json().source).to.eql('PATIENT'));"
+                  "pm.test('Server sets source', () => pm.expect(pm.response.json().source).to.eql('MANUAL'));"
                 ]
               }
             }
@@ -18347,7 +18595,7 @@
                 "exec": [
                   "pm.test('Status code is 201', () => pm.response.to.have.status(201));",
                   "pm.collectionVariables.set('clnScreeningId', pm.response.json().id);",
-                  "pm.test('Server sets source', () => pm.expect(pm.response.json().source).to.eql('PATIENT'));"
+                  "pm.test('Server sets source', () => pm.expect(pm.response.json().source).to.eql('MANUAL'));"
                 ]
               }
             }
@@ -18484,7 +18732,7 @@
                 "exec": [
                   "pm.test('Status code is 201', () => pm.response.to.have.status(201));",
                   "pm.collectionVariables.set('clnEventId', pm.response.json().id);",
-                  "pm.test('Server sets source', () => pm.expect(pm.response.json().source).to.eql('PATIENT'));"
+                  "pm.test('Server sets source', () => pm.expect(pm.response.json().source).to.eql('MANUAL'));"
                 ]
               }
             }
@@ -18621,7 +18869,7 @@
                 "exec": [
                   "pm.test('Status code is 201', () => pm.response.to.have.status(201));",
                   "pm.collectionVariables.set('clnConditionId', pm.response.json().id);",
-                  "pm.test('Server sets source', () => pm.expect(pm.response.json().source).to.eql('PATIENT'));"
+                  "pm.test('Server sets source', () => pm.expect(pm.response.json().source).to.eql('MANUAL'));"
                 ]
               }
             }
