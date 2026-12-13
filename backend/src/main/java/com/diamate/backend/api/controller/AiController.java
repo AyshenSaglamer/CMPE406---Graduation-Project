@@ -79,11 +79,13 @@ public class AiController {
      * model's best guesses with approximate nutrition; nothing is saved and the photo is not stored. The app lets the
      * patient confirm or correct the food and saves the meal with the meal log endpoint. Open to caregivers like parse:
      * the managing caregiver photographs a family member's meal, and the meal log endpoint decides the patient.
+     * At most 5 photos a day per signed-in user, then 429 + Retry-After (until midnight).
      */
     @PostMapping(value = "/food", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize("hasAnyRole('PATIENT', 'CAREGIVER')")
-    public FoodRecognitionResponse food(@RequestPart("image") MultipartFile image) {
-        return foodRecognitionService.recognize(image);
+    public FoodRecognitionResponse food(@AuthenticationPrincipal Jwt jwt,
+            @RequestPart("image") MultipartFile image) {
+        return foodRecognitionService.recognize(CurrentUser.id(jwt), image);
     }
 
     /**
