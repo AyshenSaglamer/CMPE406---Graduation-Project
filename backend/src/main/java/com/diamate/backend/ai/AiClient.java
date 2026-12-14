@@ -97,6 +97,47 @@ public class AiClient {
         }
         return result;
     }
+    // Smart Food Memory (Ayşen): the JSON objects of the AI service are returned unchanged.
+
+    /** Descriptive 3-day or 7-day nutrition analysis of the meals. */
+    public Map<String, Object> nutritionAnalysis(FastApiNutritionAnalysisRequest request) {
+        return postJson("/api/v1/integration/patient-nutrition-analysis", request);
+    }
+
+    /** "What changed?" between two nutrition analyses of the same length (answers of nutritionAnalysis). */
+    public Map<String, Object> nutritionComparison(Map<String, Object> previousSummary,
+            Map<String, Object> currentSummary) {
+        return postJson("/api/v1/integration/patient-nutrition-comparison",
+                Map.of("previousSummary", previousSummary, "currentSummary", currentSummary));
+    }
+
+    /** Weekly nutrition summary; the AI service always analyses 7 days. */
+    public Map<String, Object> weeklyNutritionSummary(FastApiNutritionAnalysisRequest request) {
+        return postJson("/api/v1/integration/patient-weekly-nutrition-summary", request);
+    }
+
+    /** Descriptive nutrition patterns of a 3-day or 7-day period. */
+    public Map<String, Object> nutritionPatterns(FastApiNutritionAnalysisRequest request) {
+        return postJson("/api/v1/integration/patient-nutrition-patterns", request);
+    }
+
+    /** The observed glucose change around one meal. */
+    public Map<String, Object> mealResponse(FastApiMealResponseRequest request) {
+        return postJson("/api/v1/integration/patient-meal-response", request);
+    }
+
+    private Map<String, Object> postJson(String path, Object body) {
+        Map<String, Object> result = call(() -> restClient.post()
+                .uri(path)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(body)
+                .retrieve()
+                .body(JSON_OBJECT));
+        if (result == null || result.isEmpty()) {
+            throw AiServiceException.badResponse(null);
+        }
+        return result;
+    }
 
     /** Kept for the summary's callers; same as patientAnalysis(SUMMARY, request). */
     public Map<String, Object> patientSummary(FastApiPatientSummaryRequest request) {

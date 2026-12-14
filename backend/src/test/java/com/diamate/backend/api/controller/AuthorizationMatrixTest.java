@@ -197,6 +197,11 @@ class AuthorizationMatrixTest {
         for (String analysis : new String[] { "summary", "anomaly", "data-quality", "drift", "prediction" }) {
             RULES.put("GET /api/v1/ai/patients/{patientId}/" + analysis, EVERYONE);
         }
+        // Smart Food Memory: the same, with the "meals" permission (+ "glucose" for a meal's response).
+        for (String nutrition : new String[] { "nutrition", "nutrition/comparison", "nutrition/weekly",
+                "nutrition/patterns", "meals/{mealId}/response" }) {
+            RULES.put("GET /api/v1/ai/patients/{patientId}/" + nutrition, EVERYONE);
+        }
         RULES.put("POST /api/v1/admin/clinicians", ADMIN);
         RULES.put("GET /api/v1/admin/system", ADMIN);
         RULES.put("GET /api/v1/admin/foods", ADMIN);
