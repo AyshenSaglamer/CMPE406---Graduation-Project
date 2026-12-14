@@ -10,6 +10,7 @@ import '../utils/form_helpers.dart';
 import '../widgets/ai_insights_card.dart';
 import 'activity_entry_screen.dart';
 import 'ai_assistant_screen.dart';
+import 'food_memory_screen.dart';
 import 'glucose_chart_screen.dart';
 import 'glucose_entry_screen.dart';
 import 'insulin_entry_screen.dart';
@@ -199,6 +200,28 @@ class _CarePatientDetailScreenState extends State<CarePatientDetailScreen> {
                     builder: (_) => GlucoseChartScreen(
                       patient: patient,
                       store: widget.glucose,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+            // Smart Food Memory: the meals permission is enough; the glucose
+            // around a meal also needs glucose.
+            if (patient.canViewMeals) ...[
+              const SizedBox(height: 10),
+              _ActionTile(
+                icon: Icons.restaurant_menu_rounded,
+                color: const Color(0xFFF0A126),
+                background: const Color(0xFFFFF2E2),
+                title: 'Food Memory',
+                subtitle: 'Meals over 3 or 7 days and what changed',
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => FoodMemoryScreen(
+                      patientId: patient.id,
+                      patientName: patient.name,
+                      showMealResponse: patient.canViewGlucose,
                     ),
                   ),
                 ),
