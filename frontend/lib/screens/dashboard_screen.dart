@@ -17,6 +17,7 @@ import 'ai_assistant_screen.dart';
 import 'care_team_screen.dart';
 import 'csv_import_screen.dart';
 import 'doctor_notes_screen.dart';
+import 'food_memory_screen.dart';
 import 'glucose_chart_screen.dart';
 import 'glucose_entry_screen.dart';
 import 'insulin_entry_screen.dart';
@@ -486,6 +487,74 @@ class _DoctorNotesCardState extends State<_DoctorNotesCard> {
   }
 }
 
+/// Opens Food Memory (Smart Food Memory analyses of the meals). Always shown:
+/// the screen itself explains when there are too few meals.
+class _FoodMemoryCard extends StatelessWidget {
+  const _FoodMemoryCard();
+
+  @override
+  Widget build(BuildContext context) {
+    const orange = Color(0xFFF0A126);
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Material(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        child: InkWell(
+          key: const Key('home-food-memory'),
+          borderRadius: BorderRadius.circular(18),
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const FoodMemoryScreen()),
+          ),
+          child: Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: const Color(0xFFE9EEF5)),
+            ),
+            child: const Row(
+              children: [
+                Icon(Icons.restaurant_menu_rounded, color: orange),
+                SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Food Memory',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      SizedBox(height: 2),
+                      Text(
+                        'What changed in your meals, and glucose around them',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Color(0xFF718096),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  color: Color(0xFF9AA8B7),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _HomeTab extends StatelessWidget {
   const _HomeTab();
   void _open(BuildContext context, Widget screen) {
@@ -506,6 +575,7 @@ class _HomeTab extends StatelessWidget {
           const _OfflineBanner(),
           const _MyAlertsCard(),
           const _DoctorNotesCard(),
+          const _FoodMemoryCard(),
           // ----------------------------
           // HEALTH METRICS
           // ----------------------------
@@ -1635,6 +1705,14 @@ class _MoreTab extends StatelessWidget {
           subtitle: 'Notes and recommendations from your doctor',
           onTap: () {
             _open(context, const DoctorNotesScreen());
+          },
+        ),
+        _MoreTile(
+          icon: Icons.restaurant_menu_rounded,
+          title: 'Food Memory',
+          subtitle: 'Your meals over 3 or 7 days and glucose around them',
+          onTap: () {
+            _open(context, const FoodMemoryScreen());
           },
         ),
         _MoreTile(

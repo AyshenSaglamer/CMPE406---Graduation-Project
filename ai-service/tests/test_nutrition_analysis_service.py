@@ -1,0 +1,155 @@
+import pytest
+
+from services.nutrition_analysis_service import (
+    analyze_nutrition_period,
+    analyze_seven_day_nutrition,
+    analyze_three_day_nutrition,
+)
+
+
+def test_three_day_nutrition_analysis():
+    meal_logs = [
+        {
+            "eatenAt": "2026-12-01T08:00:00Z",
+            "caloriesKcal": 400,
+            "carbsG": 40,
+            "proteinG": 20,
+            "fatG": 15,
+        },
+        {
+            "eatenAt": "2026-12-02T13:00:00Z",
+            "caloriesKcal": 600,
+            "carbsG": 70,
+            "proteinG": 30,
+            "fatG": 20,
+        },
+        {
+            "eatenAt": "2026-12-03T19:00:00Z",
+            "caloriesKcal": 500,
+            "carbsG": 50,
+            "proteinG": 25,
+            "fatG": 18,
+        },
+    ]
+
+    result = analyze_three_day_nutrition(
+        meal_logs
+    )
+
+    assert result["status"] == "SUCCESS"
+    assert result["periodDays"] == 3
+    assert result["mealCount"] == 3
+
+    assert result["periodTotals"] == {
+        "caloriesKcal": 1500.0,
+        "carbsG": 160.0,
+        "proteinG": 75.0,
+        "fatG": 53.0,
+    }
+
+    assert result["dailyAverages"] == {
+        "caloriesKcal": 500.0,
+        "carbsG": 53.33,
+        "proteinG": 25.0,
+        "fatG": 17.67,
+    }
+
+    assert (
+        result["dataQuality"][
+            "hasIncompleteNutrition"
+        ]
+        is False
+    )
+
+
+def test_seven_day_nutrition_analysis():
+    meal_logs = [
+        {
+            "eatenAt": "2026-11-27T08:00:00Z",
+            "caloriesKcal": 300,
+            "carbsG": 30,
+            "proteinG": 15,
+            "fatG": 10,
+        },
+        {
+            "eatenAt": "2026-12-03T18:00:00Z",
+            "caloriesKcal": 700,
+            "carbsG": 80,
+            "proteinG": 40,
+            "fatG": 25,
+        },
+    ]
+
+    result = analyze_seven_day_nutrition(
+        meal_logs
+    )
+
+    assert result["periodDays"] == 7
+    assert result["mealCount"] == 2
+
+    assert result["periodTotals"][
+        "caloriesKcal"
+    ] == 1000.0
+
+    assert len(
+        result["dailyNutrition"]
+    ) == 7
+
+
+def test_incomplete_nutrition_is_reported():
+    meal_logs = [
+        {
+            "eatenAt": "2026-12-03T12:00:00Z",
+            "carbsG": 45,
+            "caloriesKcal": None,
+            "proteinG": None,
+            "fatG": None,
+        }
+    ]
+
+    result = analyze_three_day_nutrition(
+        meal_logs
+    )
+
+    assert (
+        result["dataQuality"][
+            "hasIncompleteNutrition"
+        ]
+        is True
+    )
+
+    assert (
+        result["dataQuality"][
+            "missingByNutrient"
+        ]["caloriesKcal"]
+        is True
+    )
+
+
+def test_invalid_analysis_period():
+    meal_logs = [
+        {
+            "eatenAt": "2026-12-03T12:00:00Z",
+            "caloriesKcal": 500,
+            "carbsG": 50,
+            "proteinG": 20,
+            "fatG": 15,
+        }
+    ]
+
+    with pytest.raises(
+        ValueError,
+        match="3-day or 7-day",
+    ):
+        analyze_nutrition_period(
+            meal_logs,
+            days=5,
+        )
+
+
+def test_empty_meal_history():
+    with pytest.raises(
+        ValueError,
+        match="Meal history cannot be empty",
+    ):
+        analyze_three_day_nutrition([])

@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -16,6 +17,8 @@ import com.diamate.backend.ai.AiAnalysis;
 import com.diamate.backend.ai.AiClient;
 import com.diamate.backend.ai.FastApiParseResult;
 import com.diamate.backend.ai.FastApiPatientSummaryRequest;
+import com.diamate.backend.ai.FastApiMealResponseRequest;
+import com.diamate.backend.ai.FastApiNutritionAnalysisRequest;
 import com.diamate.backend.ai.FastApiVoiceResult;
 import com.diamate.backend.api.dto.response.AiParseResponse;
 import com.diamate.backend.api.dto.response.AiVoiceResponse;
@@ -23,6 +26,7 @@ import com.diamate.backend.entity.ActivityLog;
 import com.diamate.backend.entity.GlucoseLog;
 import com.diamate.backend.entity.MealLog;
 import com.diamate.backend.exception.InvalidFieldException;
+import com.diamate.backend.exception.ResourceNotFoundException;
 import com.diamate.backend.repository.ActivityLogRepository;
 import com.diamate.backend.repository.GlucoseLogRepository;
 import com.diamate.backend.repository.MealLogRepository;
@@ -80,6 +84,123 @@ public class AiService {
         FastApiVoiceResult result = aiClient.parseVoice(file.bytes(), file.filename(), file.contentType());
         List<AiParseResponse.Entry> entries = entries(result.results());
         return new AiVoiceResponse(result.status(), result.transcript(), entries.size(), entries, result.message());
+    }
+
+    // ---------- Smart Food Memory (Ayşen, ai-service nutrition analyses) ----------
+    //
+    // Access: the "meals" permission (MEAL_LOGS), like the meal log list; the meal response also needs "glucose".
+    // The AI service gets only the meal amounts (no descriptions or notes). Each analysis needs at least one meal
+    // (400 otherwise, before the AI service is called).
+
+    /** Lowest and highest nutrition period of the AI service (nutrition_analysis_service: 3 or 7 days). */
+    static final int SHORT_NUTRITION_PERIOD = 3;
+    static final int WEEK = 7;
+
+    /**
+     * Glucose readings sent with a meal for its response: from 60 minutes before the meal up to 150 minutes after it
+     * (meal_response_service: the closest reading up to 60 minutes before, and the one closest to 120 minutes after,
+     * at most 30 minutes off).
+     */
+    static final Duration BEFORE_MEAL = Duration.ofMinutes(60);
+    static final Duration AFTER_MEAL = Duration.ofMinutes(150);
+
+    /**
+     * Descriptive 3-day or 7-day nutrition analysis of the meals in [from, to): daily and period totals, daily
+     * averages, missing amounts. Default window: the last periodDays days. The AI service counts the period back
+     * from the latest meal it gets.
+     */
+    public Map<String, Object> nutritionAnalysis(long viewerId, long patientId, Instant from, Instant to,
+            int periodDays) {
+        access.checkCanRead(viewerId, patientId, PatientDataType.MEAL_LOGS);
+        requirePeriod(periodDays);
+        LogRules.Window window = LogRules.window(from, to, 0, 1, clock, Duration.ofDays(periodDays));
+        if (Duration.between(window.from(), window.to()).compareTo(MAX_SUMMARY_RANGE) > 0) {
+            throw new InvalidFieldException("from", "A nutrition analysis covers at most 31 days");
+        }
+        List<FastApiNutritionAnalysisRequest.Meal> meals = nutritionMeals(patientId, window.from(), window.to());
+        if (meals.isEmpty()) {
+            throw new InvalidFieldException("from", "At least one meal is needed in this time range");
+        }
+        return aiClient.nutritionAnalysis(new FastApiNutritionAnalysisRequest(meals, periodDays));
+    }
+
+    /**
+     * "What changed?": the last periodDays days compared with the periodDays days before them (calories, carbs,
+     * protein, fat). Both periods need a meal.
+     */
+    public Map<String, Object> nutritionComparison(long viewerId, long patientId, int periodDays) {
+        access.checkCanRead(viewerId, patientId, PatientDataType.MEAL_LOGS);
+        requirePeriod(periodDays);
+        Instant now = clock.instant();
+        Duration period = Duration.ofDays(periodDays);
+        List<FastApiNutritionAnalysisRequest.Meal> current = nutritionMeals(patientId, now.minus(period),
+                now.plus(LogRules.FUTURE_TOLERANCE));
+        List<FastApiNutritionAnalysisRequest.Meal> previous = nutritionMeals(patientId,
+                now.minus(period.multipliedBy(2)), now.minus(period));
+        if (current.isEmpty()) {
+            throw new InvalidFieldException("periodDays",
+                    "At least one meal is needed in the last " + periodDays + " days");
+        }
+        if (previous.isEmpty()) {
+            throw new InvalidFieldException("periodDays",
+                    "At least one meal is needed in the " + periodDays + " days before, to compare with");
+        }
+        Map<String, Object> previousSummary = aiClient
+                .nutritionAnalysis(new FastApiNutritionAnalysisRequest(previous, periodDays));
+        Map<String, Object> currentSummary = aiClient
+                .nutritionAnalysis(new FastApiNutritionAnalysisRequest(current, periodDays));
+        return aiClient.nutritionComparison(previousSummary, currentSummary);
+    }
+
+    /** Weekly summary of the last 7 days: averages, highest-carb and highest-energy day, plain sentences. */
+    public Map<String, Object> weeklyNutritionSummary(long viewerId, long patientId) {
+        return lastDays(viewerId, patientId, WEEK, aiClient::weeklyNutritionSummary);
+    }
+
+    /** Descriptive patterns of the last periodDays days: days without meals, similar carb days, variability. */
+    public Map<String, Object> nutritionPatterns(long viewerId, long patientId, int periodDays) {
+        return lastDays(viewerId, patientId, periodDays, aiClient::nutritionPatterns);
+    }
+
+    /**
+     * The glucose change observed around one logged meal: the reading before it and about two hours after it. The AI
+     * service answers status NOT_ENOUGH_DATA (200) when one of them is missing. 404 for a meal of another patient.
+     */
+    public Map<String, Object> mealResponse(long viewerId, long patientId, long mealId) {
+        access.checkCanRead(viewerId, patientId, PatientDataType.MEAL_LOGS);
+        access.checkCanRead(viewerId, patientId, PatientDataType.GLUCOSE_LOGS);
+        MealLog meal = mealLogRepository.findByIdAndPatientId(mealId, patientId)
+                .orElseThrow(() -> new ResourceNotFoundException("Meal log not found"));
+        List<FastApiPatientSummaryRequest.Glucose> glucose = upToLimit(glucoseLogRepository.findInRange(patientId,
+                meal.getEatenAt().minus(BEFORE_MEAL), meal.getEatenAt().plus(AFTER_MEAL).plusSeconds(1),
+                PageRequest.of(0, MAX_SUMMARY_RECORDS))).stream()
+                .map(AiService::glucose).toList();
+        return aiClient.mealResponse(new FastApiMealResponseRequest(nutritionMeal(meal), glucose));
+    }
+
+    private Map<String, Object> lastDays(long viewerId, long patientId, int periodDays,
+            Function<FastApiNutritionAnalysisRequest, Map<String, Object>> analysis) {
+        access.checkCanRead(viewerId, patientId, PatientDataType.MEAL_LOGS);
+        requirePeriod(periodDays);
+        Instant now = clock.instant();
+        List<FastApiNutritionAnalysisRequest.Meal> meals = nutritionMeals(patientId,
+                now.minus(Duration.ofDays(periodDays)), now.plus(LogRules.FUTURE_TOLERANCE));
+        if (meals.isEmpty()) {
+            throw new InvalidFieldException("periodDays",
+                    "At least one meal is needed in the last " + periodDays + " days");
+        }
+        return analysis.apply(new FastApiNutritionAnalysisRequest(meals, periodDays));
+    }
+
+    private List<FastApiNutritionAnalysisRequest.Meal> nutritionMeals(long patientId, Instant from, Instant to) {
+        return upToLimit(mealLogRepository.findInRange(patientId, from, to, PageRequest.of(0, MAX_SUMMARY_RECORDS)))
+                .stream().map(AiService::nutritionMeal).toList();
+    }
+
+    private static void requirePeriod(int periodDays) {
+        if (periodDays != SHORT_NUTRITION_PERIOD && periodDays != WEEK) {
+            throw new InvalidFieldException("periodDays", "periodDays must be 3 or 7");
+        }
     }
 
     /**
@@ -179,6 +300,10 @@ public class AiService {
     private static FastApiPatientSummaryRequest.Meal meal(MealLog log) {
         return new FastApiPatientSummaryRequest.Meal(log.getId(), log.getPatientId(), log.getEatenAt(),
                 log.getCarbsG(), log.getClientUuid());
+    }
+    private static FastApiNutritionAnalysisRequest.Meal nutritionMeal(MealLog log) {
+        return new FastApiNutritionAnalysisRequest.Meal(log.getId(), log.getPatientId(), log.getEatenAt(),
+                log.getCarbsG(), log.getCaloriesKcal(), log.getProteinG(), log.getFatG(), log.getClientUuid());
     }
 
     private static FastApiPatientSummaryRequest.Activity activity(ActivityLog log) {

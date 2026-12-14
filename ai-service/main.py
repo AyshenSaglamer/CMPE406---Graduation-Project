@@ -1,14 +1,16 @@
-import os 
+import os
+
 from data.event_aggregation import (
     aggregate_events_for_ml,
 )
-
 from data.spring_backend_adapter import (
     convert_backend_logs_to_events,
 )
-
 from models.integration_schemas import (
     BackendHistoryRequest,
+    BackendMealResponseRequest,
+    BackendNutritionAnalysisRequest,
+    BackendNutritionComparisonRequest,
 )
 from fastapi import (
     FastAPI,
@@ -16,7 +18,6 @@ from fastapi import (
     HTTPException,
     UploadFile,
 )
-
 from models.schemas import (
     AnomalyDetectionRequest,
     DataQualityRequest,
@@ -27,52 +28,58 @@ from models.schemas import (
     PersonalizedBaselineRequest,
     TrendPredictionRequest,
 )
-
 from ml.history_prediction import (
     predict_from_patient_history,
 )
-
 from ml.prediction import (
     predict_with_saved_model,
 )
-
 from services.anomaly_service import (
     analyze_patient_glucose_anomaly,
 )
-
 from services.audio_service import (
     validate_audio_upload,
 )
-
 from services.baseline_service import (
     build_personalized_baseline,
 )
-
 from services.data_quality_service import (
     build_data_quality_report,
 )
-
 from services.drift_service import (
     analyze_model_drift,
 )
-
 from services.exception_handlers import (
     register_exception_handlers,
 )
-
 from services.nlp_service import (
     parse_multiple_entries,
     parse_nlp_text,
 )
-
 from services.speech_to_text_service import (
     transcribe_audio,
 )
-
 from services.summary_service import (
     build_patient_summary,
 )
-
+from services.nutrition_analysis_service import (
+    analyze_nutrition_period,
+)
+from services.nutrition_comparison_service import (
+    compare_nutrition_periods,
+)
+from services.nutrition_weekly_summary_service import (
+    build_weekly_nutrition_summary,
+)
+from services.nutrition_pattern_service import (
+    detect_nutrition_patterns,
+)
+from services.meal_response_service import (
+    analyze_meal_response,
+)
+from services.voice_service import (
+    transcribe_and_process_audio,
+)
 from services.voice_service import (
     transcribe_and_process_audio,
 )
@@ -124,14 +131,14 @@ OPENAPI_TAGS = [
             "voice-based health logging."
         ),
     },
-{
-    "name": "Integration",
-    "description": (
-        "Integration endpoints used to convert "
-        "Spring Boot health-log data into the "
-        "internal DiaMate AI representation."
-    ),
-},
+    {
+        "name": "Integration",
+        "description": (
+            "Integration endpoints used to convert "
+            "Spring Boot health-log data into the "
+            "internal DiaMate AI representation."
+        ),
+    },
 ]
 
 
@@ -177,7 +184,6 @@ register_exception_handlers(app)
 # SYSTEM ENDPOINTS
 # ============================================================
 
-
 @app.get(
     "/",
     tags=["System"],
@@ -212,7 +218,6 @@ def health():
 # ============================================================
 # NLP ENDPOINTS
 # ============================================================
-
 
 @app.post(
     "/api/v1/nlp/parse",
@@ -255,7 +260,6 @@ def parse_multiple(
 # ============================================================
 # MACHINE LEARNING - DIRECT TREND PREDICTION
 # ============================================================
-
 
 @app.post(
     "/api/v1/ml/predict-trend",
@@ -307,7 +311,6 @@ def predict_trend(
 # ============================================================
 # MACHINE LEARNING - HISTORY PREDICTION
 # ============================================================
-
 
 @app.post(
     "/api/v1/ml/predict-from-history",
@@ -361,7 +364,6 @@ def predict_trend_from_history(
 # ============================================================
 # MACHINE LEARNING - MODEL DRIFT MONITORING
 # ============================================================
-
 
 @app.post(
     "/api/v1/ml/drift",
@@ -421,7 +423,6 @@ def model_input_drift(
 # INSIGHTS - PERSONALIZED BASELINE
 # ============================================================
 
-
 @app.post(
     "/api/v1/insights/baseline",
     tags=["Insights"],
@@ -464,9 +465,256 @@ def personalized_baseline(
 
 
 # ============================================================
-# INSIGHTS - PATIENT SUMMARY
+# BACKEND INTEGRATION - PATIENT NUTRITION ANALYSIS
 # ============================================================
 
+@app.post(
+    "/api/v1/integration/patient-nutrition-analysis",
+    tags=["Integration"],
+    summary="Analyze patient nutrition history",
+    description=(
+        "Accepts DiaMate meal logs from the Spring Boot "
+        "backend and generates a descriptive 3-day or "
+        "7-day nutrition analysis."
+    ),
+)
+def build_backend_nutrition_analysis(
+    request: BackendNutritionAnalysisRequest,
+):
+    meal_logs = [
+        log.model_dump()
+        for log in request.mealLogs
+    ]
+
+    if not meal_logs:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "At least one meal log is required "
+                "for nutrition analysis."
+            ),
+        )
+
+    try:
+        return analyze_nutrition_period(
+            meal_logs=meal_logs,
+            days=request.periodDays,
+        )
+
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail=str(exc),
+        )
+
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail=(
+                "Backend nutrition analysis failed."
+            ),
+        )
+# ============================================================
+# BACKEND INTEGRATION - PATIENT NUTRITION COMPARISON
+# ============================================================
+
+
+@app.post(
+    "/api/v1/integration/patient-nutrition-comparison",
+    tags=["Integration"],
+    summary="Compare two patient nutrition periods",
+    description=(
+        "Accepts previous and current DiaMate nutrition "
+        "summaries and generates a descriptive comparison "
+        "showing how recorded calories, carbohydrates, "
+        "protein, and fat changed between equal periods."
+    ),
+)
+def build_backend_nutrition_comparison(
+    request: BackendNutritionComparisonRequest,
+):
+    try:
+        return compare_nutrition_periods(
+            previous_summary=request.previousSummary,
+            current_summary=request.currentSummary,
+        )
+
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail=str(exc),
+        )
+
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail=(
+                "Backend nutrition period comparison failed."
+            ),
+        )
+# ============================================================
+# BACKEND INTEGRATION - PATIENT WEEKLY NUTRITION SUMMARY
+# ============================================================
+
+
+@app.post(
+    "/api/v1/integration/patient-weekly-nutrition-summary",
+    tags=["Integration"],
+    summary="Generate a weekly patient nutrition summary",
+    description=(
+        "Accepts DiaMate meal logs from the Spring Boot "
+        "backend, builds a 7-day nutrition analysis, and "
+        "generates a descriptive weekly nutrition summary."
+    ),
+)
+def build_backend_weekly_nutrition_summary(
+    request: BackendNutritionAnalysisRequest,
+):
+    meal_logs = [
+        log.model_dump()
+        for log in request.mealLogs
+    ]
+
+    if not meal_logs:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "At least one meal log is required "
+                "for weekly nutrition analysis."
+            ),
+        )
+
+    try:
+        nutrition_summary = analyze_nutrition_period(
+            meal_logs=meal_logs,
+            days=7,
+        )
+
+        return build_weekly_nutrition_summary(
+            nutrition_summary=nutrition_summary,
+        )
+
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail=str(exc),
+        )
+
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail=(
+                "Backend weekly nutrition summary "
+                "generation failed."
+            ),
+        )
+# ============================================================
+# BACKEND INTEGRATION - PATIENT NUTRITION PATTERNS
+# ============================================================
+
+
+@app.post(
+    "/api/v1/integration/patient-nutrition-patterns",
+    tags=["Integration"],
+    summary="Detect descriptive patient nutrition patterns",
+    description=(
+        "Accepts DiaMate meal logs from the Spring Boot "
+        "backend, builds a 3-day or 7-day nutrition "
+        "analysis, and detects descriptive nutrition "
+        "patterns from the available records."
+    ),
+)
+def build_backend_nutrition_patterns(
+    request: BackendNutritionAnalysisRequest,
+):
+    meal_logs = [
+        log.model_dump()
+        for log in request.mealLogs
+    ]
+
+    if not meal_logs:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "At least one meal log is required "
+                "for nutrition pattern analysis."
+            ),
+        )
+
+    try:
+        nutrition_summary = analyze_nutrition_period(
+            meal_logs=meal_logs,
+            days=request.periodDays,
+        )
+
+        return detect_nutrition_patterns(
+            nutrition_summary=nutrition_summary,
+        )
+
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail=str(exc),
+        )
+
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail=(
+                "Backend nutrition pattern "
+                "analysis failed."
+            ),
+        )
+# ============================================================
+# BACKEND INTEGRATION - PATIENT MEAL RESPONSE
+# ============================================================
+
+
+@app.post(
+    "/api/v1/integration/patient-meal-response",
+    tags=["Integration"],
+    summary="Analyze historical glucose response around a meal",
+    description=(
+        "Accepts one DiaMate meal and patient glucose logs "
+        "from the Spring Boot backend. The endpoint identifies "
+        "suitable glucose measurements before and after the "
+        "meal and reports the observed historical glucose "
+        "change. This analysis does not establish causation "
+        "and does not predict future glucose response."
+    ),
+)
+def build_backend_meal_response(
+    request: BackendMealResponseRequest,
+):
+    meal = request.meal.model_dump()
+
+    glucose_logs = [
+        log.model_dump()
+        for log in request.glucoseLogs
+    ]
+
+    try:
+        return analyze_meal_response(
+            meal=meal,
+            glucose_logs=glucose_logs,
+        )
+
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail=str(exc),
+        )
+
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail=(
+                "Backend meal response analysis failed."
+            ),
+        )
+# ============================================================
+# INSIGHTS - PATIENT SUMMARY
+# ============================================================
 
 @app.post(
     "/api/v1/insights/summary",
@@ -517,7 +765,6 @@ def patient_insight_summary(
 # INSIGHTS - PERSONALIZED ANOMALY DETECTION
 # ============================================================
 
-
 @app.post(
     "/api/v1/insights/anomaly",
     tags=["Insights"],
@@ -567,7 +814,6 @@ def patient_glucose_anomaly(
 # INSIGHTS - DATA QUALITY
 # ============================================================
 
-
 @app.post(
     "/api/v1/insights/data-quality",
     tags=["Insights"],
@@ -616,7 +862,6 @@ def patient_data_quality(
 # ============================================================
 # VOICE
 # ============================================================
-
 
 @app.post(
     "/api/v1/voice/parse",
@@ -717,10 +962,11 @@ async def parse_voice(
 
     finally:
         await audio.close()
+
+
 # ============================================================
 # BACKEND INTEGRATION
 # ============================================================
-
 
 @app.post(
     "/api/v1/integration/aggregate-history",
@@ -777,10 +1023,11 @@ def aggregate_backend_history(
         "generated_records": len(records),
         "records": records,
     }
+
+
 # ============================================================
 # BACKEND INTEGRATION - PATIENT SUMMARY
 # ============================================================
-
 
 @app.post(
     "/api/v1/integration/patient-summary",
@@ -855,10 +1102,10 @@ def build_backend_patient_summary(
             ),
         )
 
+
 # ============================================================
 # BACKEND INTEGRATION - PATIENT ANOMALY
 # ============================================================
-
 
 @app.post(
     "/api/v1/integration/patient-anomaly",
@@ -932,10 +1179,11 @@ def build_backend_patient_anomaly(
                 "Backend patient anomaly analysis failed."
             ),
         )
+
+
 # ============================================================
 # BACKEND INTEGRATION - PATIENT DATA QUALITY
 # ============================================================
-
 
 @app.post(
     "/api/v1/integration/patient-data-quality",
@@ -1010,10 +1258,11 @@ def build_backend_patient_data_quality(
                 "analysis failed."
             ),
         )
+
+
 # ============================================================
 # BACKEND INTEGRATION - PATIENT MODEL DRIFT
 # ============================================================
-
 
 @app.post(
     "/api/v1/integration/patient-drift",
@@ -1073,6 +1322,7 @@ def build_backend_patient_drift(
     #   11 glucose readings
     #       -> 10 aggregated records
     #       -> 6 reference + 4 current
+
     if len(records) < 10:
         raise HTTPException(
             status_code=422,
@@ -1088,6 +1338,7 @@ def build_backend_patient_drift(
     # The newest four records represent the current period.
     # All older records represent the historical reference
     # period.
+
     reference_records = records[:-4]
     current_records = records[-4:]
 
@@ -1117,7 +1368,6 @@ def build_backend_patient_drift(
 # ============================================================
 # BACKEND INTEGRATION - PATIENT XGBOOST PREDICTION
 # ============================================================
-
 
 @app.post(
     "/api/v1/integration/patient-prediction",
@@ -1174,6 +1424,7 @@ def build_backend_patient_prediction(
     #   3 glucose readings
     #       -> 2 aggregated records
     #       -> enough history for prediction
+
     if len(records) < 2:
         raise HTTPException(
             status_code=422,
