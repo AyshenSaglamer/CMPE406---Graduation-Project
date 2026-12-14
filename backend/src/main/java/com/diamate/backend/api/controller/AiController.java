@@ -113,31 +113,48 @@ public class AiController {
             @RequestParam(defaultValue = "180") double rangeHigh) {
         return analysis(AiAnalysis.SUMMARY, jwt, patientId, from, to, rangeLow, rangeHigh);
     }
-/**
- * Descriptive 3-day or 7-day nutrition analysis from the
- * patient's structured meal history.
- */
-@GetMapping("/patients/{patientId}/nutrition")
-public Map<String, Object> patientNutrition(
-        @AuthenticationPrincipal Jwt jwt,
-        @PathVariable long patientId,
-        @RequestParam(required = false)
-        @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
-        Instant from,
-        @RequestParam(required = false)
-        @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
-        Instant to,
-        @RequestParam(defaultValue = "7")
-        int periodDays) {
 
-    return aiService.nutritionAnalysis(
-            CurrentUser.id(jwt),
-            patientId,
-            from,
-            to,
-            periodDays
-    );
-}
+    // Smart Food Memory (Ayşen's nutrition analyses of the meal logs). Who may see them: the patient, or a care team
+    // member with the "meals" permission (the meal response also needs "glucose"); see AiService. periodDays is 3 or
+    // 7. They describe logged or estimated amounts only; they are not a diagnosis or treatment advice.
+
+    /** Descriptive 3-day or 7-day nutrition analysis; from / to optional (default: the last periodDays days). */
+    @GetMapping("/patients/{patientId}/nutrition")
+    public Map<String, Object> patientNutrition(@AuthenticationPrincipal Jwt jwt, @PathVariable long patientId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
+            @RequestParam(defaultValue = "7") int periodDays) {
+        return aiService.nutritionAnalysis(CurrentUser.id(jwt), patientId, from, to, periodDays);
+    }
+
+    /** "What changed?": the last periodDays days compared with the periodDays days before them. */
+    @GetMapping("/patients/{patientId}/nutrition/comparison")
+    public Map<String, Object> patientNutritionComparison(@AuthenticationPrincipal Jwt jwt,
+            @PathVariable long patientId, @RequestParam(defaultValue = "7") int periodDays) {
+        return aiService.nutritionComparison(CurrentUser.id(jwt), patientId, periodDays);
+    }
+
+    /** Weekly nutrition summary of the last 7 days. */
+    @GetMapping("/patients/{patientId}/nutrition/weekly")
+    public Map<String, Object> patientWeeklyNutrition(@AuthenticationPrincipal Jwt jwt,
+            @PathVariable long patientId) {
+        return aiService.weeklyNutritionSummary(CurrentUser.id(jwt), patientId);
+    }
+
+    /** Descriptive nutrition patterns of the last periodDays days. */
+    @GetMapping("/patients/{patientId}/nutrition/patterns")
+    public Map<String, Object> patientNutritionPatterns(@AuthenticationPrincipal Jwt jwt,
+            @PathVariable long patientId, @RequestParam(defaultValue = "7") int periodDays) {
+        return aiService.nutritionPatterns(CurrentUser.id(jwt), patientId, periodDays);
+    }
+
+    /** The glucose change observed around one logged meal (before it and about two hours after it). */
+    @GetMapping("/patients/{patientId}/meals/{mealId}/response")
+    public Map<String, Object> patientMealResponse(@AuthenticationPrincipal Jwt jwt, @PathVariable long patientId,
+            @PathVariable long mealId) {
+        return aiService.mealResponse(CurrentUser.id(jwt), patientId, mealId);
+    }
+
     /** Glucose values that are unusual compared with the patient's own pattern. */
     @GetMapping("/patients/{patientId}/anomaly")
     public Map<String, Object> patientAnomaly(@AuthenticationPrincipal Jwt jwt, @PathVariable long patientId,
