@@ -35,6 +35,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import com.diamate.backend.ai.AiAnalysis;
 import com.diamate.backend.ai.AiClient;
+import com.diamate.backend.ai.FastApiMealResponseRequest;
+import com.diamate.backend.ai.FastApiNutritionAnalysisRequest;
 import com.diamate.backend.ai.FastApiParseResult;
 import com.diamate.backend.ai.FastApiPatientSummaryRequest;
 import com.diamate.backend.ai.FastApiVoiceResult;
@@ -333,6 +335,188 @@ class AiServiceTest {
             assertThat(file.filename()).matches("recording\\.(wav|mp3|webm|ogg|m4a)");
             assertThat(file.contentType().getType()).isEqualTo("audio");
         }
+    }
+
+    // ---------- Smart Food Memory ----------
+
+    @Test
+    void nutritionSendsTheLastPeriodDaysWithEveryAmount() {
+        allow(PATIENT, "meals");
+        when(mealRepository.findInRange(eq(PATIENT), any(), any(), any()))
+                .thenReturn(page(meal(10, "45", "520", "21.5", "18"), meal(11, null, null, null, null)));
+        when(aiClient.nutritionAnalysis(any())).thenReturn(Map.of("status", "SUCCESS"));
+
+        assertThat(service.nutritionAnalysis(PATIENT, PATIENT, null, null, 3)).containsEntry("status", "SUCCESS");
+
+        ArgumentCaptor<FastApiNutritionAnalysisRequest> sent =
+                ArgumentCaptor.forClass(FastApiNutritionAnalysisRequest.class);
+        verify(aiClient).nutritionAnalysis(sent.capture());
+        assertThat(sent.getValue().periodDays()).isEqualTo(3);
+        FastApiNutritionAnalysisRequest.Meal first = sent.getValue().mealLogs().get(0);
+        assertThat(first.carbsG()).isEqualByComparingTo("45");
+        assertThat(first.caloriesKcal()).isEqualByComparingTo("520");
+        assertThat(first.proteinG()).isEqualByComparingTo("21.5");
+        assertThat(first.fatG()).isEqualByComparingTo("18");
+        // Unknown amounts stay null: the AI service reports them as incomplete instead of counting zero.
+        assertThat(sent.getValue().mealLogs().get(1).caloriesKcal()).isNull();
+        ArgumentCaptor<Instant> from = ArgumentCaptor.forClass(Instant.class);
+        ArgumentCaptor<Instant> to = ArgumentCaptor.forClass(Instant.class);
+        verify(mealRepository).findInRange(eq(PATIENT), from.capture(), to.capture(), any());
+        assertThat(Duration.between(from.getValue(), to.getValue())).isEqualTo(Duration.ofDays(3));
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = { 0, 1, 5, 14 })
+    void nutritionPeriodsAreThreeOrSevenDays(int periodDays) {
+        allow(PATIENT, "meals");
+
+        assertThatThrownBy(() -> service.nutritionAnalysis(PATIENT, PATIENT, null, null, periodDays))
+                .isInstanceOf(InvalidFieldException.class);
+        assertThatThrownBy(() -> service.nutritionPatterns(PATIENT, PATIENT, periodDays))
+                .isInstanceOf(InvalidFieldException.class);
+        assertThatThrownBy(() -> service.nutritionComparison(PATIENT, PATIENT, periodDays))
+                .isInstanceOf(InvalidFieldException.class);
+        verifyNoInteractions(aiClient, mealRepository);
+    }
+
+    @Test
+    void withoutTheMealsPermissionTheNutritionOfThePatientIsNotFound() {
+        allow(CAREGIVER, "glucose", "reports");
+
+        assertThatThrownBy(() -> service.nutritionAnalysis(CAREGIVER, PATIENT, null, null, 7))
+                .isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.weeklyNutritionSummary(CAREGIVER, PATIENT))
+                .isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.nutritionComparison(CAREGIVER, PATIENT, 7))
+                .isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.mealResponse(CAREGIVER, PATIENT, 10))
+                .isInstanceOf(ResourceNotFoundException.class);
+        verifyNoInteractions(aiClient, mealRepository);
+    }
+
+    @Test
+    void noMealInThePeriodIsA400AndTheAiServiceIsNotCalled() {
+        allow(PATIENT, "meals");
+        when(mealRepository.findInRange(eq(PATIENT), any(), any(), any())).thenReturn(page());
+
+        assertThatThrownBy(() -> service.nutritionAnalysis(PATIENT, PATIENT, null, null, 7))
+                .isInstanceOf(InvalidFieldException.class);
+        assertThatThrownBy(() -> service.weeklyNutritionSummary(PATIENT, PATIENT))
+                .isInstanceOf(InvalidFieldException.class);
+        assertThatThrownBy(() -> service.nutritionPatterns(PATIENT, PATIENT, 3))
+                .isInstanceOf(InvalidFieldException.class);
+        verifyNoInteractions(aiClient);
+    }
+
+    @Test
+    void comparisonAnalysesTheLastPeriodAndThePeriodBeforeIt() {
+        allow(CAREGIVER, "meals");
+        Instant weekAgo = NOW.minus(Duration.ofDays(7));
+        when(mealRepository.findInRange(eq(PATIENT), any(), any(), any())).thenAnswer(call -> {
+            Instant from = call.getArgument(1);
+            return from.equals(weekAgo) ? page(meal(10, "60", "700", null, null))
+                    : page(meal(5, "40", "500", null, null));
+        });
+        Map<String, Object> current = Map.of("periodDays", 7, "mealCount", 1);
+        Map<String, Object> previous = Map.of("periodDays", 7, "mealCount", 2);
+        when(aiClient.nutritionAnalysis(any())).thenAnswer(call -> {
+            FastApiNutritionAnalysisRequest request = call.getArgument(0);
+            return request.mealLogs().get(0).id() == 10 ? current : previous;
+        });
+        when(aiClient.nutritionComparison(previous, current)).thenReturn(Map.of("status", "SUCCESS"));
+
+        assertThat(service.nutritionComparison(CAREGIVER, PATIENT, 7)).containsEntry("status", "SUCCESS");
+
+        verify(mealRepository).findInRange(eq(PATIENT), eq(weekAgo), eq(NOW.plus(LogRules.FUTURE_TOLERANCE)), any());
+        verify(mealRepository).findInRange(eq(PATIENT), eq(NOW.minus(Duration.ofDays(14))), eq(weekAgo), any());
+    }
+
+    @Test
+    void comparisonWithoutAMealInThePeriodBeforeIsA400() {
+        allow(PATIENT, "meals");
+        Instant weekAgo = NOW.minus(Duration.ofDays(7));
+        when(mealRepository.findInRange(eq(PATIENT), any(), any(), any())).thenAnswer(call -> {
+            Instant from = call.getArgument(1);
+            return from.equals(weekAgo) ? page(meal(10, "60", null, null, null)) : page();
+        });
+
+        assertThatThrownBy(() -> service.nutritionComparison(PATIENT, PATIENT, 7))
+                .isInstanceOf(InvalidFieldException.class)
+                .hasMessageContaining("to compare with");
+        verifyNoInteractions(aiClient);
+    }
+
+    @Test
+    void weeklySummaryAndPatternsSendTheirPeriod() {
+        allow(PATIENT, "meals");
+        when(mealRepository.findInRange(eq(PATIENT), any(), any(), any()))
+                .thenReturn(page(meal(10, "45", null, null, null)));
+        when(aiClient.weeklyNutritionSummary(any())).thenReturn(Map.of("purpose", "weekly_nutrition_summary"));
+        when(aiClient.nutritionPatterns(any())).thenReturn(Map.of("purpose", "nutrition_pattern_detection"));
+
+        assertThat(service.weeklyNutritionSummary(PATIENT, PATIENT)).containsKey("purpose");
+        assertThat(service.nutritionPatterns(PATIENT, PATIENT, 3)).containsKey("purpose");
+
+        ArgumentCaptor<FastApiNutritionAnalysisRequest> weekly =
+                ArgumentCaptor.forClass(FastApiNutritionAnalysisRequest.class);
+        verify(aiClient).weeklyNutritionSummary(weekly.capture());
+        assertThat(weekly.getValue().periodDays()).isEqualTo(7);
+        ArgumentCaptor<FastApiNutritionAnalysisRequest> patterns =
+                ArgumentCaptor.forClass(FastApiNutritionAnalysisRequest.class);
+        verify(aiClient).nutritionPatterns(patterns.capture());
+        assertThat(patterns.getValue().periodDays()).isEqualTo(3);
+    }
+
+    @Test
+    void mealResponseSendsTheMealAndTheGlucoseReadingsAroundIt() {
+        allow(PATIENT, "meals", "glucose");
+        MealLog meal = meal(10, "60", "640", null, null);
+        when(mealRepository.findByIdAndPatientId(10, PATIENT)).thenReturn(java.util.Optional.of(meal));
+        when(glucoseRepository.findInRange(eq(PATIENT), any(), any(), any()))
+                .thenReturn(page(glucose(4, 110), glucose(1, 165)));
+        when(aiClient.mealResponse(any())).thenReturn(Map.of("status", "SUCCESS"));
+
+        assertThat(service.mealResponse(PATIENT, PATIENT, 10)).containsEntry("status", "SUCCESS");
+
+        Instant eatenAt = meal.getEatenAt();
+        verify(glucoseRepository).findInRange(eq(PATIENT), eq(eatenAt.minus(Duration.ofMinutes(60))),
+                eq(eatenAt.plus(Duration.ofMinutes(150)).plusSeconds(1)), any());
+        ArgumentCaptor<FastApiMealResponseRequest> sent = ArgumentCaptor.forClass(FastApiMealResponseRequest.class);
+        verify(aiClient).mealResponse(sent.capture());
+        assertThat(sent.getValue().meal().id()).isEqualTo(10);
+        assertThat(sent.getValue().meal().caloriesKcal()).isEqualByComparingTo("640");
+        assertThat(sent.getValue().glucoseLogs()).extracting(FastApiPatientSummaryRequest.Glucose::glucoseValue)
+                .containsExactly(110, 165);
+    }
+
+    @Test
+    void mealResponseOfAMealThePatientDoesNotHaveIsNotFound() {
+        allow(PATIENT, "meals", "glucose");
+        when(mealRepository.findByIdAndPatientId(99, PATIENT)).thenReturn(java.util.Optional.empty());
+
+        assertThatThrownBy(() -> service.mealResponse(PATIENT, PATIENT, 99))
+                .isInstanceOf(ResourceNotFoundException.class);
+        verifyNoInteractions(aiClient);
+    }
+
+    @Test
+    void mealResponseNeedsTheGlucosePermissionToo() {
+        allow(CAREGIVER, "meals");
+
+        assertThatThrownBy(() -> service.mealResponse(CAREGIVER, PATIENT, 10))
+                .isInstanceOf(ResourceNotFoundException.class);
+        verifyNoInteractions(aiClient, mealRepository);
+    }
+
+    private static MealLog meal(long id, String carbs, String kcal, String protein, String fat) {
+        MealLog log = new MealLog(PATIENT, null, MealSource.MANUAL);
+        log.update(MealType.LUNCH, NOW.minus(Duration.ofHours(3)), "lahmacun", decimal(carbs), decimal(kcal),
+                decimal(protein), decimal(fat), null);
+        return withId(log, id);
+    }
+
+    private static BigDecimal decimal(String value) {
+        return value == null ? null : new BigDecimal(value);
     }
 
     private void allow(long viewer, String... permissions) {
