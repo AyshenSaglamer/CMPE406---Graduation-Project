@@ -18,6 +18,12 @@ class PickedPhoto {
 
 typedef PhotoPicker = Future<PickedPhoto?> Function(ImageSource source);
 
+/// What the meal photo screen uses when it is not given a picker: the real
+/// camera / gallery. The end-to-end test (integration_test/) replaces it with
+/// a fixed photo, since it cannot press the system camera or gallery.
+@visibleForTesting
+PhotoPicker defaultMealPhotoPicker = pickMealPhoto;
+
 /// Camera or gallery through image_picker, scaled down so a phone photo
 /// stays well under food-vision's 5 MB limit.
 Future<PickedPhoto?> pickMealPhoto(ImageSource source) async {
@@ -153,7 +159,7 @@ class _PlateChoice {
 class FoodCameraScreen extends StatefulWidget {
   const FoodCameraScreen({super.key, this.picker, this.recognizer});
 
-  /// Defaults to [pickMealPhoto]; tests pass a fake.
+  /// Defaults to [defaultMealPhotoPicker]; tests pass a fake.
   final PhotoPicker? picker;
 
   /// Defaults to [foodRecognizer].
@@ -208,7 +214,7 @@ class _FoodCameraScreenState extends State<FoodCameraScreen> {
     PickedPhoto? picked;
 
     try {
-      picked = await (widget.picker ?? pickMealPhoto)(source);
+      picked = await (widget.picker ?? defaultMealPhotoPicker)(source);
     } catch (_) {
       _showMessage(
         source == ImageSource.camera
