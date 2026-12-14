@@ -11,12 +11,20 @@ class MealRecord implements LogRecord {
   final String? description;
   final double? carbsG;
 
+  /// Saved from a meal photo's estimate; null when unknown.
+  final double? caloriesKcal;
+  final double? proteinG;
+  final double? fatG;
+
   const MealRecord({
     required this.id,
     required this.mealType,
     required this.eatenAt,
     this.description,
     this.carbsG,
+    this.caloriesKcal,
+    this.proteinG,
+    this.fatG,
   });
 
   @override
@@ -30,6 +38,9 @@ class MealRecord implements LogRecord {
       eatenAt: parseApiTime(json['eatenAt']),
       description: json['description'] as String?,
       carbsG: parseApiDecimal(json['carbsG']),
+      caloriesKcal: parseApiDecimal(json['caloriesKcal']),
+      proteinG: parseApiDecimal(json['proteinG']),
+      fatG: parseApiDecimal(json['fatG']),
     );
   }
 }
