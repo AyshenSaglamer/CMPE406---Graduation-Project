@@ -47,7 +47,7 @@ Yalnız backend çağırır: uygulama → `POST /api/v1/ai/food` (backend, besin
 - `multiple_foods`: iki ya da daha fazla bölge bulunduysa `true`. Uygulama o zaman yemekleri tek tek gösterir.
 
 - `is_food`, `food_score`: fotoğrafta yemek var mı. Şimdilik kural: YOLO yemek bölgesi buldu ya da en iyi tahmin
-  ≥ 0.30.
+  ≥ 0.50.
 - `quality`: parlaklık (< 0.15 `too_dark`, > 0.92 `too_bright`) ve bulanıklık (Laplacian varyansı < 40 `blurry`).
 - `confidence_level`: `high` (≥ 0.80) / `medium` / `low` (< 0.50); uygulama akışı ve porsiyon CONTRACT.md'de.
 - `model_version`: ağırlık dosyasının SHA-256'sından (`resnet50-` + ilk 8 karakter).
