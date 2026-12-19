@@ -38,7 +38,12 @@ const Map<String, String> insulinTypeOptions = {
   'Intermediate-acting': 'INTERMEDIATE',
   'Long-acting': 'LONG',
   'Mixed': 'MIXED',
+  // Another medicine; its name goes in productName.
+  'Other': 'OTHER',
 };
+
+/// The backend keeps productName (the medicine's name) up to 100 characters.
+const int insulinProductNameMaxLength = 100;
 
 const Map<String, String> insulinDeliveryOptions = {
   'Pen': 'PEN',
