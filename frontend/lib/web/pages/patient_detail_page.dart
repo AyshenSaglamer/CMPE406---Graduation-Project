@@ -582,7 +582,7 @@ class _LogsCard extends StatelessWidget {
           Icons.vaccines_rounded,
           DiaMateTheme.primary,
           '${_number(i.doseUnits)} units insulin',
-          i.type,
+          i.typeLabel,
         ),
       for (final a in logs.activity)
         _LogEntry(

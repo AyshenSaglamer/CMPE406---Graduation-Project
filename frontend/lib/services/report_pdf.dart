@@ -174,7 +174,7 @@ Future<Uint8List> buildReportPdf(HealthReport report) async {
               [
                 formatReportTime(r.administeredAt),
                 formatReportNumber(r.doseUnits),
-                r.type,
+                r.typeLabel,
               ],
           ],
         ),
