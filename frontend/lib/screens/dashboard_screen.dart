@@ -21,6 +21,7 @@ import 'food_memory_screen.dart';
 import 'glucose_chart_screen.dart';
 import 'glucose_entry_screen.dart';
 import 'insulin_entry_screen.dart';
+import 'insulin_history_screen.dart';
 import 'meal_entry_screen.dart';
 import 'offline_mode_screen.dart';
 import 'patient_alerts_screen.dart';
@@ -640,7 +641,7 @@ class _HomeTab extends StatelessWidget {
                           footer: 'Today',
                           footerColor: const Color(0xFF765BD4),
                           onTap: () {
-                            _open(context, const InsulinEntryScreen());
+                            _open(context, const InsulinHistoryScreen());
                           },
                         ),
                       ),
@@ -803,9 +804,12 @@ class _HomeTab extends StatelessWidget {
                     icon: Icons.medication_rounded,
                     iconBackground: const Color(0xFFF0ECFF),
                     iconColor: const Color(0xFF765BD4),
-                    title: 'Insulin',
+                    title: insulin.displayName,
                     subtitle: formatRelativeDay(insulin.administeredAt),
                     value: '${formatNumber(insulin.doseUnits)} units',
+                    onTap: () {
+                      _open(context, const InsulinHistoryScreen());
+                    },
                   ),
                 );
               }
@@ -1265,6 +1269,9 @@ class _RecentActivityCard extends StatelessWidget {
   final String title;
   final String subtitle;
   final String value;
+
+  /// Opens the full list of this kind; null = not tappable.
+  final VoidCallback? onTap;
   const _RecentActivityCard({
     required this.icon,
     required this.iconBackground,
@@ -1272,11 +1279,15 @@ class _RecentActivityCard extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.value,
+    this.onTap,
   });
   @override
   Widget build(BuildContext context) {
     return Card(
-      child: Padding(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
         padding: const EdgeInsets.all(13),
         child: Row(
           children: [
@@ -1317,6 +1328,7 @@ class _RecentActivityCard extends StatelessWidget {
               style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
             ),
           ],
+        ),
         ),
       ),
     );

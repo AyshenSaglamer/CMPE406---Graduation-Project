@@ -142,7 +142,7 @@ class HealthReport {
       for (final r in glucose)
         (r.dateTime, ['Glucose', r.value, 'mg/dL', _join([r.measurementTime, r.notes])]),
       for (final r in insulin)
-        (r.administeredAt, ['Insulin', r.doseUnits, 'units', r.type]),
+        (r.administeredAt, ['Insulin', r.doseUnits, 'units', r.typeLabel]),
       for (final r in meals)
         (r.eatenAt, ['Meal', r.carbsG, r.carbsG == null ? '' : 'g carbs', _join([r.mealType, r.description])]),
       for (final r in activities)

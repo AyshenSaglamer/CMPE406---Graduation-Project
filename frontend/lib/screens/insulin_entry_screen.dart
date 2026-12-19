@@ -35,9 +35,14 @@ class InsulinEntryScreen extends StatefulWidget {
 class _InsulinEntryScreenState extends State<InsulinEntryScreen> {
   final amountController = TextEditingController();
 
+  /// The medicine's name; asked for (and required) when type is "Other".
+  final productNameController = TextEditingController();
+
   String selectedType = 'Rapid-acting';
 
   final List<String> insulinTypes = insulinTypeOptions.keys.toList();
+
+  bool get isOtherMedication => selectedType == 'Other';
 
   String selectedDelivery = 'Pen';
 
@@ -89,6 +94,21 @@ class _InsulinEntryScreenState extends State<InsulinEntryScreen> {
       return;
     }
 
+    final productName = productNameController.text.trim();
+
+    if (isOtherMedication && productName.isEmpty) {
+      _showMessage('Please enter the name of the medication you use.');
+      return;
+    }
+
+    if (productName.length > insulinProductNameMaxLength) {
+      _showMessage(
+        'The medication name can be at most '
+        '$insulinProductNameMaxLength characters.',
+      );
+      return;
+    }
+
     setState(() {
       isSaving = true;
     });
@@ -100,6 +120,7 @@ class _InsulinEntryScreenState extends State<InsulinEntryScreen> {
         'doseUnits': amount,
         'insulinType': insulinTypeOptions[selectedType],
         'deliveryMethod': insulinDeliveryOptions[selectedDelivery],
+        if (isOtherMedication) 'productName': productName,
         'administeredAt': administeredAt.toUtc().toIso8601String(),
         'source': 'MANUAL',
         'clientUuid': clientUuid,
@@ -113,8 +134,9 @@ class _InsulinEntryScreenState extends State<InsulinEntryScreen> {
         isSaving = false;
       });
 
-      final fieldError =
-          e.fieldErrors['doseUnits'] ?? e.fieldErrors['administeredAt'];
+      final fieldError = e.fieldErrors['doseUnits'] ??
+          e.fieldErrors['productName'] ??
+          e.fieldErrors['administeredAt'];
 
       _showMessage(fieldError ?? e.message);
       return;
@@ -127,7 +149,9 @@ class _InsulinEntryScreenState extends State<InsulinEntryScreen> {
     _showMessage(
       savedOffline
           ? savedOfflineMessage
-          : '${formatNumber(amount)} units of $selectedType insulin saved.',
+          : isOtherMedication
+              ? '${formatNumber(amount)} units of $productName saved.'
+              : '${formatNumber(amount)} units of $selectedType insulin saved.',
     );
 
     Navigator.pop(context);
@@ -136,6 +160,7 @@ class _InsulinEntryScreenState extends State<InsulinEntryScreen> {
   @override
   void dispose() {
     amountController.dispose();
+    productNameController.dispose();
     super.dispose();
   }
 
@@ -183,6 +208,12 @@ class _InsulinEntryScreenState extends State<InsulinEntryScreen> {
             const SizedBox(height: 10),
 
             _buildTypeSelector(),
+
+            if (isOtherMedication) ...[
+              const SizedBox(height: 4),
+              _buildProductNameInput(),
+              const SizedBox(height: 14),
+            ],
 
             const SizedBox(height: 14),
 
@@ -468,6 +499,38 @@ class _InsulinEntryScreenState extends State<InsulinEntryScreen> {
           ),
         );
       }).toList(),
+    );
+  }
+
+  Widget _buildProductNameInput() {
+    return TextField(
+      key: const Key('insulinProductNameField'),
+      controller: productNameController,
+      maxLength: insulinProductNameMaxLength,
+      textCapitalization: TextCapitalization.words,
+      onChanged: (_) => clientUuid = newClientUuid(),
+      decoration: InputDecoration(
+        labelText: 'Medication name',
+        hintText: 'e.g. Metformin, Ozempic',
+        prefixIcon: const Icon(
+          Icons.edit_note_rounded,
+          color: Color(0xFF765BD4),
+        ),
+        filled: true,
+        fillColor: Colors.white,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(18),
+          borderSide: const BorderSide(color: Color(0xFFE1E8EF)),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(18),
+          borderSide: const BorderSide(color: Color(0xFFE1E8EF)),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(18),
+          borderSide: const BorderSide(color: Color(0xFF765BD4), width: 1.5),
+        ),
+      ),
     );
   }
 
