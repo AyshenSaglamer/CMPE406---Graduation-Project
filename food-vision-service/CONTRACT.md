@@ -44,7 +44,7 @@ yazılır. Alan adları **snake_case**.
 | `model` | string | 1.0 | Mimari adı (`"ResNet50"`) |
 | `model_version` | string | 1.1 | `resnet50-` + ağırlık dosyasının SHA-256'sının ilk 8 karakteri. Aynı dosya → aynı sürüm. Geri bildirim kayıtlarında (`ai_feedback`) hangi modelin tahmin ettiğini gösterir |
 | `is_food` | bool | 1.1 | Fotoğrafta yemek var mı. `false` ise tahminler anlamsızdır; uygulama yeniden çekim ister |
-| `food_score` | float 0..1 | 1.1 | `is_food` kararının dayandığı skor. Kapı modeli yüklüyse (`/api/health` → `food_gate: true`) onun P(yemek) değeri ve eşik `FOOD_VISION_GATE_THRESHOLD` (0.5); değilse en iyi tahminin güveni ve kural: YOLO yemek bölgesi buldu ya da ≥ 0.30 |
+| `food_score` | float 0..1 | 1.1 | `is_food` kararının dayandığı skor. Kapı modeli yüklüyse (`/api/health` → `food_gate: true`) onun P(yemek) değeri ve eşik `FOOD_VISION_GATE_THRESHOLD` (0.5); değilse en iyi tahminin güveni ve kural: YOLO yemek bölgesi buldu ya da ≥ 0.50 (19 Aralık'a kadar 0.30) |
 | `quality.ok` | bool | 1.1 | `issues` boşsa `true` |
 | `quality.issues` | string[] | 1.1 | `"too_dark"`, `"too_bright"`, `"blurry"` (karanlık fotoğrafa ayrıca `"blurry"` denmez) |
 | `quality.brightness` | float 0..1 | 1.1 | Ortalama parlaklık. Eşikler: < 0.15 karanlık, > 0.92 aşırı parlak |

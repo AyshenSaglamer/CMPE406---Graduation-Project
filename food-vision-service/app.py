@@ -82,7 +82,7 @@ JPEG_QUALITY = 85
 # a photo is food when YOLO found a food region or the classifier's best guess is at least FOOD_MIN_CONFIDENCE sure.
 # Either way the contract (is_food, food_score) stays the same.
 GATE_THRESHOLD = float(os.getenv("FOOD_VISION_GATE_THRESHOLD", "0.5"))
-FOOD_MIN_CONFIDENCE = 0.30
+FOOD_MIN_CONFIDENCE = 0.50  # 0.30 let 15 of 26 non-food pictures through, see reports/qa_issue37_2026-12-19.md
 
 # Photo quality is measured on a grey copy at most this many pixels per side, so the scores do not depend on the
 # phone's camera resolution.

@@ -3,6 +3,7 @@
 Run from food-vision-service/:  python -m pytest -q
 """
 
+import math
 from io import BytesIO
 
 import pytest
@@ -288,6 +289,21 @@ def test_food_region_makes_photo_food_even_when_classifier_is_unsure(client, mon
     monkeypatch.setattr(food_app, "detect_regions", lambda image: [{"label": "bowl", "confidence": 0.9,
                                                                     "box": [0, 0, image.width / 2, image.height]}])
     assert post(client, plate_bytes()).json()["is_food"] is True
+
+
+@pytest.mark.parametrize("confidence, is_food", [(0.45, False), (0.55, True)])
+def test_without_food_region_the_guess_must_be_at_least_half_sure(client, monkeypatch, confidence, is_food):
+    class Model(nn.Module):
+        def forward(self, x):
+            logits = torch.zeros(x.shape[0], len(CLASSES))
+            logits[:, 0] = math.log(confidence * (len(CLASSES) - 1) / (1 - confidence))
+            return logits
+
+    monkeypatch.setattr(food_app, "food_model", Model())
+    monkeypatch.setattr(food_app, "detect_regions", lambda image: [])
+    body = post(client, plate_bytes()).json()
+    assert body["food_score"] == pytest.approx(confidence, abs=1e-3)
+    assert body["is_food"] is is_food
 
 
 def test_weights_version_names_the_file_by_content(tmp_path):
