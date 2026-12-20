@@ -222,6 +222,10 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.enterText(find.byType(TextField).first, value);
+      await tester.tap(find.byKey(const Key('glucoseContext')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Before meal').last);
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Save Measurement'));
       await settle(tester);
     }
