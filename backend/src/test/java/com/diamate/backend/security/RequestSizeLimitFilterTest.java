@@ -113,6 +113,33 @@ class RequestSizeLimitFilterTest {
     }
 
     @Test
+    void aLabReportFileMayBe11MbButNotMore() throws Exception {
+        String path = "/api/v1/patients/5/lab-documents";
+        MockHttpServletRequest file = new MockHttpServletRequest("POST", path);
+        file.setContent(new byte[(int) RequestSizeLimitFilter.MAX_LAB_DOCUMENT_BYTES]);
+        MockFilterChain chain = new MockFilterChain();
+        filter.doFilter(file, new MockHttpServletResponse(), chain);
+        assertThat(chain.getRequest()).isSameAs(file);
+
+        MockHttpServletRequest tooLong = new MockHttpServletRequest("POST", path);
+        tooLong.setContent(new byte[(int) RequestSizeLimitFilter.MAX_LAB_DOCUMENT_BYTES + 1]);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        filter.doFilter(tooLong, response, new MockFilterChain());
+        assertThat(response.getStatus()).isEqualTo(413);
+        assertThat(response.getContentAsString()).contains("\"detail\":\"The file must be at most 10 MB\"");
+
+        // Only the upload address itself: a longer path or a JSON endpoint of the same patient keeps the 1 MB limit.
+        for (String other : new String[] { path + "/9", "/api/v1/patients/5/lab-results",
+                "/api/v1/patients/abc/lab-documents" }) {
+            MockHttpServletRequest twoMb = new MockHttpServletRequest("POST", other);
+            twoMb.setContent(new byte[2 * 1024 * 1024]);
+            MockHttpServletResponse refused = new MockHttpServletResponse();
+            filter.doFilter(twoMb, refused, new MockFilterChain());
+            assertThat(refused.getStatus()).as(other).isEqualTo(413);
+        }
+    }
+
+    @Test
     void chunkedMealPhotoIsCutAfter6Mb() throws Exception {
         MockHttpServletRequest request = new ChunkedRequest(new byte[(int) RequestSizeLimitFilter.MAX_FOOD_BYTES + 10]);
         request.setMethod("POST");
