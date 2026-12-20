@@ -1,6 +1,7 @@
 package com.diamate.backend.security;
 
 import java.io.IOException;
+import java.util.regex.Pattern;
 
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
@@ -28,7 +29,8 @@ import tools.jackson.databind.ObjectMapper;
  *
  * Two exceptions, both multipart uploads read by Tomcat (spring.servlet.multipart): POST /api/v1/ai/voice carries a
  * recording of up to 10 MB, so it may be 11 MB (the file plus the multipart headers), and POST /api/v1/ai/food a meal
- * photo of up to 5 MB, so it may be 6 MB.
+ * photo of up to 5 MB, so it may be 6 MB. A third: POST /api/v1/patients/{id}/lab-documents carries a lab report file
+ * (PDF / photo) of up to 10 MB, so it may be 11 MB.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 1)
@@ -42,6 +44,9 @@ public class RequestSizeLimitFilter extends OncePerRequestFilter {
     static final String FOOD_PATH = "/api/v1/ai/food";
     static final long MAX_FOOD_BYTES = 6L * 1024 * 1024;
     static final String FOOD_TOO_LARGE = "The image must be at most 5 MB";
+    static final Pattern LAB_DOCUMENT_PATH = Pattern.compile("^/api/v1/patients/\\d{1,18}/lab-documents$");
+    static final long MAX_LAB_DOCUMENT_BYTES = 11L * 1024 * 1024;
+    static final String LAB_DOCUMENT_TOO_LARGE = "The file must be at most 10 MB";
 
     private final ObjectMapper objectMapper;
 
@@ -61,6 +66,9 @@ public class RequestSizeLimitFilter extends OncePerRequestFilter {
         } else if (post && FOOD_PATH.equals(request.getRequestURI())) {
             limit = MAX_FOOD_BYTES;
             message = FOOD_TOO_LARGE;
+        } else if (post && LAB_DOCUMENT_PATH.matcher(request.getRequestURI()).matches()) {
+            limit = MAX_LAB_DOCUMENT_BYTES;
+            message = LAB_DOCUMENT_TOO_LARGE;
         }
         long declaredLength = request.getContentLengthLong(); // -1 when the client did not send Content-Length
         if (declaredLength > limit) {

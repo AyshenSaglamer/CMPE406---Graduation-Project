@@ -42,6 +42,7 @@ import com.diamate.backend.api.dto.response.AdminFoodResponse;
 import com.diamate.backend.api.dto.response.AdminUserResponse;
 import com.diamate.backend.api.dto.response.AiEntriesResponse;
 import com.diamate.backend.api.dto.response.ClinicalNoteResponse;
+import com.diamate.backend.api.dto.response.LabDocumentResponse;
 import com.diamate.backend.api.dto.response.DependentResponse;
 import com.diamate.backend.api.dto.response.ReminderResponse;
 import com.diamate.backend.entity.Gender;
@@ -72,6 +73,7 @@ import com.diamate.backend.service.CareRelationshipService;
 import com.diamate.backend.service.CreateResult;
 import com.diamate.backend.service.GlucoseLogService;
 import com.diamate.backend.service.InsulinLogService;
+import com.diamate.backend.service.LabDocumentService;
 import com.diamate.backend.service.LabResultService;
 import com.diamate.backend.service.LabTestTypeService;
 import com.diamate.backend.service.MealLogService;
@@ -138,6 +140,10 @@ class AuthorizationMatrixTest {
         RULES.put("POST " + LOGS + "lab-results", CLINICAL_WRITERS);
         RULES.put("PUT " + LOGS + "lab-results/{id}", CLINICAL_WRITERS);
         RULES.put("DELETE " + LOGS + "lab-results/{id}", CLINICAL_WRITERS);
+        RULES.put("GET " + LOGS + "lab-documents", EVERYONE);
+        RULES.put("GET " + LOGS + "lab-documents/{id}/file", EVERYONE);
+        RULES.put("POST " + LOGS + "lab-documents", CLINICAL_WRITERS);
+        RULES.put("DELETE " + LOGS + "lab-documents/{id}", CLINICAL_WRITERS);
         RULES.put("GET " + LOGS + "vital-signs", EVERYONE);
         RULES.put("GET " + LOGS + "vital-signs/{id}", EVERYONE);
         RULES.put("POST " + LOGS + "vital-signs", CLINICAL_WRITERS);
@@ -304,6 +310,7 @@ class AuthorizationMatrixTest {
     @MockitoBean private AuditLogService auditLogService;
     @MockitoBean private ReminderService reminderService;
     @MockitoBean private LabResultService labResultService;
+    @MockitoBean private LabDocumentService labDocumentService;
     @MockitoBean private LabTestTypeService labTestTypeService;
     @MockitoBean private VitalSignService vitalSignService;
     @MockitoBean private ScreeningService screeningService;
@@ -327,6 +334,8 @@ class AuthorizationMatrixTest {
         when(mealLogService.create(anyLong(), anyLong(), any())).thenReturn(CreateResult.existing(null));
         when(activityLogService.create(anyLong(), anyLong(), any())).thenReturn(CreateResult.existing(null));
         when(labResultService.create(anyLong(), any(), anyLong(), any())).thenReturn(CreateResult.existing(null));
+        when(labDocumentService.upload(anyLong(), anyLong(), any(), any())).thenReturn(new LabDocumentResponse(1, 5,
+                "lab.pdf", "application/pdf", 10, null, 5L, null));
         when(vitalSignService.create(anyLong(), any(), anyLong(), any())).thenReturn(CreateResult.existing(null));
         when(screeningService.create(anyLong(), any(), anyLong(), any())).thenReturn(CreateResult.existing(null));
         when(clinicalEventService.create(anyLong(), any(), anyLong(), any())).thenReturn(CreateResult.existing(null));
@@ -396,6 +405,11 @@ class AuthorizationMatrixTest {
         if (endpoint.equals("POST /api/v1/ai/food")) {
             // A meal photo, not JSON (same reason).
             return multipart(path).file(new MockMultipartFile("image", "meal.jpg", "image/jpeg", new byte[] { 1 }))
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenFor(role));
+        }
+        if (endpoint.equals("POST " + LOGS + "lab-documents")) {
+            // A lab report file, not JSON (same reason).
+            return multipart(path).file(new MockMultipartFile("file", "lab.pdf", "application/pdf", new byte[] { 1 }))
                     .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenFor(role));
         }
         if (endpoint.equals("GET /api/v1/ai/food/search")) {

@@ -22,6 +22,7 @@ import 'glucose_chart_screen.dart';
 import 'glucose_entry_screen.dart';
 import 'insulin_entry_screen.dart';
 import 'insulin_history_screen.dart';
+import 'lab_results_screen.dart';
 import 'meal_entry_screen.dart';
 import 'offline_mode_screen.dart';
 import 'patient_alerts_screen.dart';
@@ -744,6 +745,18 @@ class _HomeTab extends StatelessWidget {
                   title: 'Insulin',
                   onTap: () {
                     _open(context, const InsulinEntryScreen());
+                  },
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _QuickActionCard(
+                  icon: Icons.biotech_rounded,
+                  iconColor: labAccent,
+                  background: labAccentLight,
+                  title: 'Labs',
+                  onTap: () {
+                    _open(context, const LabResultsScreen());
                   },
                 ),
               ),
@@ -1605,6 +1618,17 @@ class _AddRecordSheet extends StatelessWidget {
               subtitle: 'Add physical activity',
               onTap: () {
                 _open(context, const ActivityEntryScreen());
+              },
+            ),
+            const SizedBox(height: 10),
+            _BottomSheetRecordTile(
+              icon: Icons.biotech_rounded,
+              background: labAccentLight,
+              iconColor: labAccent,
+              title: 'Lab Results',
+              subtitle: 'Upload a lab report (photo or PDF)',
+              onTap: () {
+                _open(context, const LabResultsScreen());
               },
             ),
           ],

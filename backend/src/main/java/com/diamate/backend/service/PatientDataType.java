@@ -20,6 +20,7 @@ public enum PatientDataType {
     // One entity type per clinical resource, for the audit rows of creates, updates and deletes: the ids of the
     // seven tables come from different sequences, so entity_id is only unambiguous with the type. Same permission.
     LAB_RESULTS("reports"),
+    LAB_DOCUMENTS("reports"), // lab report files (PDF / photo) next to the values in lab_results
     VITAL_SIGNS("reports"),
     SCREENINGS("reports"),
     CLINICAL_EVENTS("reports"),
