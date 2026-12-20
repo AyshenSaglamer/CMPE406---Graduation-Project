@@ -44,7 +44,12 @@ class _GlucoseEntryScreenState extends State<GlucoseEntryScreen> {
   final TextEditingController glucoseController = TextEditingController();
   final TextEditingController notesController = TextEditingController();
 
-  String selectedTime = 'Fasting';
+  /// When the reading was taken (fasting, after a meal ...). Empty for a new
+  /// reading: the patient chooses it, because a default ("Fasting") would be
+  /// saved unnoticed for a reading taken after lunch.
+  String? selectedTime;
+
+  String? contextError;
 
   final List<String> timeOptions = glucoseContextOptions.keys.toList();
 
@@ -106,6 +111,15 @@ class _GlucoseEntryScreenState extends State<GlucoseEntryScreen> {
       return;
     }
 
+    final mealContext = selectedTime;
+    if (mealContext == null) {
+      setState(() {
+        contextError = 'Choose when you measured.';
+      });
+      _showMessage('Please choose when you measured (e.g. before or after a meal).');
+      return;
+    }
+
     setState(() {
       isSaving = true;
       glucoseError = null;
@@ -114,7 +128,7 @@ class _GlucoseEntryScreenState extends State<GlucoseEntryScreen> {
     final body = GlucoseRecord.requestBody(
       glucoseValue: glucose,
       measuredAt: measuredAt,
-      mealContextLabel: selectedTime,
+      mealContextLabel: mealContext,
       clientUuid: clientUuid,
       notes: notesController.text.trim(),
     );
@@ -315,8 +329,10 @@ class _GlucoseEntryScreenState extends State<GlucoseEntryScreen> {
                     const SizedBox(height: 8),
 
                     DropdownButtonFormField<String>(
+                      key: const Key('glucoseContext'),
                       initialValue: selectedTime,
-                      decoration: _fieldDecoration(),
+                      hint: const Text('When did you measure?'),
+                      decoration: _fieldDecoration(errorText: contextError),
                       items: timeOptions
                           .map(
                             (option) => DropdownMenuItem(
@@ -332,6 +348,7 @@ class _GlucoseEntryScreenState extends State<GlucoseEntryScreen> {
 
                         setState(() {
                           selectedTime = value;
+                          contextError = null;
                           _readingChanged();
                         });
                       },
