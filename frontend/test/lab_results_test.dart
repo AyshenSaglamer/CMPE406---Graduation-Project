@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -23,6 +24,10 @@ class FakeBackend {
   final files = <int, List<int>>{};
   var _nextId = 300;
 
+  /// Requests ("POST lab-results") that fail once: null = no connection,
+  /// else that status with a problem detail.
+  final failOnce = <String, int?>{};
+
   static final types = [
     {'code': 'HBA1C', 'displayNameEn': 'HbA1c', 'defaultUnit': '%', 'targetMax': 7},
     {'code': 'LDL', 'displayNameEn': 'LDL cholesterol', 'defaultUnit': 'mg/dL', 'targetMax': 100},
@@ -42,6 +47,15 @@ class FakeBackend {
     requests.add(request);
     final path = request.url.path;
     const base = '/api/v1/patients/7';
+
+    final key = '${request.method} ${path.split('/').last}';
+    if (failOnce.containsKey(key)) {
+      final status = failOnce.remove(key);
+      if (status == null) {
+        throw http.ClientException('Network is unreachable', request.url);
+      }
+      return _json(status, {'detail': 'Rejected with $status'});
+    }
 
     if (path == '/api/v1/lab-test-types') {
       return _json(200, types);
@@ -300,12 +314,113 @@ LDL Kolesterol   135 mg/dL   0-130
 
   test('text recognition lines are put back into table rows', () {
     final text = linesInRows([
-      (text: 'LDL Kolesterol', box: const Rect.fromLTWH(10, 100, 120, 20)),
-      (text: 'HbA1c', box: const Rect.fromLTWH(10, 60, 60, 20)),
-      (text: '135 mg/dL', box: const Rect.fromLTWH(300, 102, 90, 20)),
-      (text: '7,2 %', box: const Rect.fromLTWH(300, 58, 60, 20)),
+      const OcrLine('LDL Kolesterol', Rect.fromLTWH(10, 100, 120, 20)),
+      const OcrLine('HbA1c', Rect.fromLTWH(10, 60, 60, 20)),
+      const OcrLine('135 mg/dL', Rect.fromLTWH(300, 102, 90, 20)),
+      const OcrLine('7,2 %', Rect.fromLTWH(300, 58, 60, 20)),
     ]);
 
     expect(text.split('\n'), ['HbA1c   7,2 %', 'LDL Kolesterol   135 mg/dL']);
+  });
+
+  test('rows of a tilted photo are found', () {
+    // A page turned by 3 degrees: across 600 px the value of a row sits
+    // 31 px higher than its name, more than the 30 px between rows.
+    const tilt = -3 * math.pi / 180;
+    OcrLine at(String text, double x, double y) {
+      final rx = x * math.cos(tilt) - y * math.sin(tilt);
+      final ry = x * math.sin(tilt) + y * math.cos(tilt);
+      return OcrLine(text, Rect.fromLTWH(rx, ry, 80, 18), corners: [
+        Offset(rx, ry), Offset(rx + 80, ry), Offset(rx + 80, ry + 18), Offset(rx, ry + 18),
+      ]);
+    }
+
+    final text = linesInRows([
+      for (final (i, name) in ['Glukoz', 'HbA1c', 'LDL', 'HDL'].indexed) ...[
+        at(name, 10, 100.0 + 30 * i),
+        at('${100 + i}', 610, 100.0 + 30 * i),
+      ],
+    ]);
+
+    expect(text.split('\n'), ['Glukoz   100', 'HbA1c   101', 'LDL   102', 'HDL   103']);
+  });
+
+  testWidgets('a file over 10 MB is refused before it is read', (tester) async {
+    final reader = FakeReader('HbA1c 7,2 %');
+    final big = PickedLabFile(
+      bytes: Uint8List(labFileMaxBytes + 1),
+      fileName: 'scan.pdf',
+    );
+    await open(tester, picked: big, reader: reader);
+
+    await choose(tester, 'Choose a PDF');
+
+    expect(find.text('The file must be at most 10 MB.'), findsOneWidget);
+    expect(reader.files, isEmpty);
+    expect(find.text('Check Lab Results'), findsNothing);
+    expect(backend.requests.where((r) => r.method == 'POST'), isEmpty);
+  });
+
+  testWidgets('a file that cannot be opened gives a message', (tester) async {
+    bigScreen(tester);
+    await tester.pumpWidget(MaterialApp(
+      home: LabResultsScreen(
+        store: store,
+        pickFile: (_) async => throw const FormatException('broken file'),
+        reader: FakeReader(''),
+      ),
+    ));
+    await settle(tester);
+
+    await choose(tester, 'Choose a PDF');
+
+    expect(find.text('The file could not be opened.'), findsOneWidget);
+    expect(find.text('Check Lab Results'), findsNothing);
+  });
+
+  testWidgets('no connection while saving: the report is not uploaded twice',
+      (tester) async {
+    await open(tester, picked: photo, reader: FakeReader('HbA1c 7,2 %\nLDL 135 mg/dL'));
+    await choose(tester, 'Take a photo of the report');
+
+    // The report goes up, then the connection drops at the first value.
+    backend.failOnce['POST lab-results'] = null;
+    await tester.tap(find.text('Save Lab Results'));
+    await settle(tester);
+
+    expect(find.textContaining('Some values were saved, the rest were not'),
+        findsOneWidget);
+    expect(find.textContaining('Cannot reach the server'), findsOneWidget);
+    expect(find.text('Check Lab Results'), findsOneWidget);
+    expect(backend.documents, hasLength(1));
+    expect(backend.results, isEmpty);
+
+    // Saving again sends only the values.
+    await tester.tap(find.text('Save Lab Results'));
+    await settle(tester);
+
+    expect(backend.documents, hasLength(1));
+    expect(backend.results.map((r) => r['testType']), ['LDL', 'HBA1C']);
+    expect(find.text('Lab Results'), findsOneWidget);
+  });
+
+  testWidgets('a report the server refuses is not lost from the screen',
+      (tester) async {
+    await open(tester, picked: photo, reader: FakeReader('HbA1c 7,2 %'));
+    await choose(tester, 'Choose a photo');
+
+    backend.failOnce['POST lab-documents'] = 413;
+    await tester.tap(find.text('Save Lab Results'));
+    await settle(tester);
+
+    expect(find.text('Rejected with 413'), findsOneWidget);
+    expect(find.text('Check Lab Results'), findsOneWidget);
+    expect(find.text('7.2'), findsOneWidget);
+    expect(backend.results, isEmpty);
+
+    await tester.tap(find.text('Save Lab Results'));
+    await settle(tester);
+    expect(backend.documents, hasLength(1));
+    expect(backend.results.single['testType'], 'HBA1C');
   });
 }

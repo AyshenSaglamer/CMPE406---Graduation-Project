@@ -72,7 +72,9 @@ class _Test {
   final RegExp? unless;
 }
 
-RegExp _re(String pattern) => RegExp(pattern);
+/// Patterns run on a line split into its cells, one per line (see
+/// [parseLabReport]), so `^` is the start of a cell.
+RegExp _re(String pattern) => RegExp(pattern, multiLine: true);
 
 double _round(double value, int decimals) =>
     double.parse(value.toStringAsFixed(decimals));
@@ -83,7 +85,7 @@ double _round(double value, int decimals) =>
 final List<_Test> _tests = [
   _Test(
     'HBA1C',
-    _re(r'hb\s*a\s*[1il]\s*c|glik(oz)?(ile|e)\s*hemoglobin|glycated\s*ha?emoglobin'),
+    _re(r'hb\s*a\s*[1il]\s*c|ha?emoglobin\s*a\s*[1il]\s*c|glik(oz)?(ile|e)\s*hemoglobin|glycated\s*ha?emoglobin'),
     unit: '%',
     min: 3,
     max: 20,
@@ -127,7 +129,7 @@ final List<_Test> _tests = [
   ),
   _Test(
     'FASTING_GLUCOSE',
-    _re(r'aclik\s*(kan\s*)?(sekeri|glukozu?)|fasting\s*(plasma\s*)?glucose|\baks\b|\bglukoz\b|\bglucose\b|\bglikoz\b'),
+    _re(r'ac[il]{0,2}k\s*(kan\s*)?(sekeri|glukozu?)|\bkan\s*sekeri|fasting\s*(plasma\s*)?glucose|\baks\b|\bglukoz\b|\bglucose\b|\bglikoz\b'),
     unit: 'mg/dl',
     min: 20,
     max: 700,
@@ -277,9 +279,24 @@ String normaliseLabText(String text) {
 /// of a longer number, and not the start of a range ("70-100").
 final _number = RegExp(r'(?<![\d.,\-–]|[-–]\s+)([<>]?)\s?(\d{1,6}(?:[.,]\d{1,3})?)(?![\d.,]*\s*[-–]\s*\d)(?![\d])');
 
-/// Unit words after a value, normalised ("mg/dL" -> "mg/dl").
+/// After a value: a separator with no digits after it ("2." for "2,1", "4."
+/// for "4.6"), or a stray quote. Text recognition lost a digit; the value
+/// would be wrong.
+final _cutNumber = RegExp(r'''^([.,](?!\d)|["'`])''');
+
+/// Letters text recognition mixes up in units, put right before the unit is
+/// read: "mgldL" (/ read as l), "ulU/mL" and "mlU/L" (I read as l), "UIL"
+/// (/ read as I).
+String _repairUnits(String text) => text
+    .replaceAllMapped(RegExp(r'\b(mg|mmol|umol|meq|ng|pg)[l1|i](dl|l|ml|g)\b'),
+        (m) => '${m[1]}/${m[2]}')
+    .replaceAllMapped(RegExp(r'\b([um])[l1|]u\s*/'), (m) => '${m[1]}iu/')
+    .replaceAll(RegExp(r'\bu[il1|]l\b'), 'u/l');
+
+/// Unit words after a value, normalised ("mg/dL" -> "mg/dl"); not the end
+/// of a longer word.
 final _unit = RegExp(
-  r'(mmol\s*/\s*mol|mmol\s*/\s*l|meq\s*/\s*l|umol\s*/\s*l|mg\s*/\s*dl|mg\s*/\s*g|g\s*/\s*dl|'
+  r'(?<![a-z])(mmol\s*/\s*mol|mmol\s*/\s*l|meq\s*/\s*l|umol\s*/\s*l|mg\s*/\s*dl|mg\s*/\s*g|g\s*/\s*dl|'
   r'u\s*/\s*l|iu\s*/\s*l|iu\s*/\s*ml|u\s*/\s*ml|ng\s*/\s*ml|pg\s*/\s*ml|ng\s*/\s*l|'
   r'miu\s*/\s*l|uiu\s*/\s*ml|miu\s*/\s*ml|ml\s*/\s*(min|dk|dak)(\s*/\s*1[.,]73\s*m\s*[2²])?|%)',
 );
@@ -306,7 +323,7 @@ ParsedLabReport parseLabReport(String text, {DateTime? now}) {
   DateTime? anyDate;
 
   for (final rawLine in text.split(RegExp(r'\r?\n'))) {
-    final line = normaliseLabText(rawLine).replaceAll('\t', ' ');
+    final line = normaliseLabText(rawLine).replaceAll('\t', '   ');
     if (line.trim().isEmpty) {
       continue;
     }
@@ -324,37 +341,89 @@ ParsedLabReport parseLabReport(String text, {DateTime? now}) {
       continue;
     }
 
-    for (final test in _tests) {
-      final match = test.pattern.firstMatch(line);
-      if (match == null || (test.unless?.hasMatch(line) ?? false)) {
-        continue;
+    for (final reading in _readLine(_repairUnits(line), rawLine.trim())) {
+      if (found.add(reading.code)) {
+        readings.add(reading);
       }
-      // The line belongs to this test, even if no value can be read from it.
-      if (!found.contains(test.code)) {
-        final reading = _readValue(test, line.substring(match.end), rawLine.trim());
-        if (reading != null) {
-          readings.add(reading);
-          found.add(test.code);
-        }
-      }
-      break;
     }
   }
 
   return ParsedLabReport(readings: readings, takenOn: sampleDate ?? anyDate);
 }
 
-LabReading? _readValue(_Test test, String rest, String rawLine) {
-  // "(HPLC)", "(2. saat)", "(70-100)": notes and ranges, never the value.
-  rest = rest.replaceAll(RegExp(r'\([^)]*\)'), ' ');
-  final number = _number.firstMatch(rest);
-  if (number == null || number.group(1)!.isNotEmpty) {
-    // No value, or "<5" / ">90": not an exact value to suggest.
-    return null;
+/// The tests named on one line and their values. A line may hold more than
+/// one test (a page printed in two columns: "Glukoz 104 mg/dL   ALT 18 U/L").
+/// The line is split into its cells (text recognition puts three spaces
+/// between the cells of a row); each test name, taken in priority order where
+/// two overlap, owns the text up to the next name.
+Iterable<LabReading> _readLine(String line, String rawLine) sync* {
+  final cells = line.trim().replaceAll(RegExp(r'\s{3,}'), '\n');
+  final names = <({_Test test, int start, int end})>[];
+  for (final test in _tests) {
+    for (final match in test.pattern.allMatches(cells)) {
+      final overlaps = names.any((n) => match.start < n.end && n.start < match.end);
+      if (!overlaps) {
+        names.add((test: test, start: match.start, end: match.end));
+      }
+    }
   }
-  var value = double.parse(number.group(2)!.replaceAll(',', '.'));
+  names.sort((a, b) => a.start.compareTo(b.start));
 
-  final unitMatch = _unit.firstMatch(rest.substring(number.end));
+  for (var i = 0; i < names.length; i++) {
+    final name = names[i];
+    final cellStart = cells.lastIndexOf('\n', name.start) + 1;
+    final next = i + 1 < names.length ? names[i + 1].start : cells.length;
+    final own = cells.substring(cellStart, next);
+    if (name.test.unless?.hasMatch(own) ?? false) {
+      continue;
+    }
+    final reading = _readValue(name.test, cells.substring(name.end, next), rawLine);
+    if (reading != null) {
+      yield reading;
+    }
+  }
+}
+
+/// A word of three letters or more that is not a unit: the name of another
+/// test, or a result in words ("Negatif"). The value is not past it.
+final _word = RegExp(r'[a-z]{3,}');
+
+LabReading? _readValue(_Test test, String rest, String rawLine) {
+  // Cells after the name: the rest of the name's own cell, then the others.
+  final cells = rest.split('\n');
+  for (var c = 0; c < cells.length; c++) {
+    // "(HPLC)", "(2. saat)", "(70-100)": notes and ranges, never the value.
+    final cell = cells[c].replaceAll(RegExp(r'\([^)]*\)'), ' ');
+    final number = _number.firstMatch(cell);
+    if (number == null) {
+      if (c > 0 && _word.hasMatch(cell.replaceAll(_unit, ' '))) {
+        return null;
+      }
+      continue;
+    }
+    if (c > 0 || number.start > 0) {
+      final before = cell.substring(0, number.start).replaceAll(_unit, ' ');
+      if (c > 0 && _word.hasMatch(before)) {
+        return null;
+      }
+    }
+    if (number.group(1)!.isNotEmpty) {
+      // "<5" / ">90": not an exact value to suggest.
+      return null;
+    }
+    final after = cell.substring(number.end);
+    if (_cutNumber.hasMatch(after)) {
+      return null;
+    }
+    // The unit is in the same cell or in the next one.
+    final unitText = '$after ${c + 1 < cells.length ? cells[c + 1] : ''}';
+    return _inUnit(test, double.parse(number.group(2)!.replaceAll(',', '.')),
+        _unit.firstMatch(unitText), rawLine);
+  }
+  return null;
+}
+
+LabReading? _inUnit(_Test test, double value, RegExpMatch? unitMatch, String rawLine) {
   if (unitMatch != null) {
     final unit = _cleanUnit(unitMatch.group(0)!);
     final sameUnit = unit == test.unit ||
@@ -377,6 +446,8 @@ LabReading? _readValue(_Test test, String rest, String rawLine) {
 }
 
 DateTime? _firstDate(String line, DateTime today) {
+  // "1O/12/2026": a letter O read for a zero.
+  line = line.replaceAllMapped(RegExp(r'(?<=\d)o|o(?=\d)'), (_) => '0');
   for (final m in _date.allMatches(line)) {
     final int day, month, year;
     if (m.group(4) != null) {
