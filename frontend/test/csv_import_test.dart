@@ -15,19 +15,48 @@ import 'package:gradia/services/token_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-/// Test-only stand-in for POST /patients/7/glucose-logs: keeps one log per
-/// clientUuid like the backend (a repeat returns the saved log).
+/// Test-only stand-in for /patients/7/glucose-logs: POST keeps one log per
+/// clientUuid like the backend (a repeat returns the saved log); GET lists
+/// the logs in [from, to).
 class FakeGlucoseBackend {
   final saved = <String, Map<String, dynamic>>{};
   var posts = 0;
+  var lists = 0;
   var _id = 900;
 
   /// Values the backend refuses with 400.
   final refuse = <int>{};
 
+  /// GET fails like a phone without a connection.
+  var offlineList = false;
+
   late final client = MockClient((request) async {
-    if (request.method != 'POST' ||
-        request.url.path != '/api/v1/patients/7/glucose-logs') {
+    if (request.url.path != '/api/v1/patients/7/glucose-logs') {
+      return http.Response('{"message":"not found"}', 404);
+    }
+    if (request.method == 'GET') {
+      lists++;
+      if (offlineList) {
+        throw http.ClientException('No connection');
+      }
+      final from = DateTime.parse(request.url.queryParameters['from']!);
+      final to = DateTime.parse(request.url.queryParameters['to']!);
+      final items = saved.values.where((l) {
+        final at = DateTime.parse(l['measurementTime'] as String);
+        return !at.isBefore(from) && at.isBefore(to);
+      }).toList();
+      return http.Response(
+          jsonEncode({
+            'items': items,
+            'page': 0,
+            'size': 200,
+            'totalItems': items.length,
+            'totalPages': 1,
+          }),
+          200,
+          headers: {'content-type': 'application/json'});
+    }
+    if (request.method != 'POST') {
       return http.Response('{"message":"not found"}', 404);
     }
     posts++;
@@ -42,6 +71,7 @@ class FakeGlucoseBackend {
       'measurementTime': body['measurementTime'],
       'mealContext': body['mealContext'],
       'notes': body['notes'],
+      'clientUuid': uuid,
     };
     return http.Response(jsonEncode(log), 200,
         headers: {'content-type': 'application/json'});
@@ -243,17 +273,103 @@ void main() {
       expect(find.text('2 readings imported, 1 skipped.'), findsOneWidget);
     });
 
-    testWidgets('importing the same file twice does not duplicate logs',
+    testWidgets('after an import the same readings cannot be sent again',
         (tester) async {
       await pump(tester, 'date,time,glucose\n2026-11-20,08:30,105\n');
       await chooseFile(tester);
 
       await tester.tap(find.text('Import 1 reading'));
       await settle(tester);
+
+      expect(backend.posts, 1);
+      expect(find.text('Already imported'), findsNWidgets(2));
+      final button = tester.widget<ButtonStyleButton>(
+          find.ancestor(
+              of: find.text('Already imported').last,
+              matching: find.bySubtype<ButtonStyleButton>()));
+      expect(button.onPressed, isNull);
+    });
+
+    testWidgets('a file imported before: its readings are marked Saved',
+        (tester) async {
+      const csv = 'date,time,glucose\n'
+          '2026-11-20,08:30,105\n'
+          '2026-11-21,08:00,98\n';
+      await pump(tester, csv);
+      await chooseFile(tester);
+      await tester.tap(find.text('Import 2 readings'));
+      await settle(tester);
+      expect(backend.posts, 2);
+
+      // The patient picks the same file again later.
+      await chooseFile(tester);
+
+      expect(backend.lists, greaterThan(0));
+      expect(find.text('Saved'), findsNWidgets(2));
+      expect(find.textContaining('All 2 readings of this file are already saved'),
+          findsOneWidget);
+      expect(find.text('Import 2 readings'), findsNothing);
+      expect(backend.posts, 2);
+    });
+
+    testWidgets('only the new readings of a longer file are sent',
+        (tester) async {
+      await pump(tester, 'date,time,glucose\n2026-11-20,08:30,105\n');
+      await chooseFile(tester);
       await tester.tap(find.text('Import 1 reading'));
       await settle(tester);
 
-      expect(backend.posts, 2);
+      // The meter's next export: the old reading plus two new ones.
+      await pump(
+        tester,
+        'date,time,glucose\n'
+        '2026-11-20,08:30,105\n'
+        '2026-11-21,08:00,98\n'
+        '2026-11-22,07:45,120\n',
+      );
+      await chooseFile(tester);
+
+      expect(find.text('Saved'), findsOneWidget);
+      expect(find.textContaining('1 already imported and will be skipped'),
+          findsOneWidget);
+      await tester.tap(find.text('Import 2 readings'));
+      await settle(tester);
+
+      expect(backend.posts, 3);
+      expect(backend.saved, hasLength(3));
+      expect(find.text('2 readings imported, 1 already imported.'),
+          findsOneWidget);
+    });
+
+    testWidgets('a different reading at the same time is not taken as saved',
+        (tester) async {
+      await pump(tester, 'date,time,glucose\n2026-11-20,08:30,105\n');
+      await chooseFile(tester);
+      await tester.tap(find.text('Import 1 reading'));
+      await settle(tester);
+
+      await pump(tester, 'date,time,glucose\n2026-11-20,08:30,110\n');
+      await chooseFile(tester);
+
+      expect(find.text('Saved'), findsNothing);
+      expect(find.text('Import 1 reading'), findsOneWidget);
+    });
+
+    testWidgets('without a connection the check is skipped, nothing doubles',
+        (tester) async {
+      await pump(tester, 'date,time,glucose\n2026-11-20,08:30,105\n');
+      await chooseFile(tester);
+      await tester.tap(find.text('Import 1 reading'));
+      await settle(tester);
+
+      backend.offlineList = true;
+      await pump(tester, 'date,time,glucose\n2026-11-20,08:30,105\n');
+      await chooseFile(tester);
+
+      // The phone cannot tell, so it offers the import; the backend still
+      // keeps one log per clientUuid.
+      await tester.tap(find.text('Import 1 reading'));
+      await settle(tester);
       expect(backend.saved, hasLength(1));
     });
 

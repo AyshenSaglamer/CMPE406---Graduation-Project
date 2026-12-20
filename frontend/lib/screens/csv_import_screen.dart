@@ -51,6 +51,16 @@ class _CsvImportScreenState extends State<CsvImportScreen> {
   bool isImporting = false;
   int importedSoFar = 0;
 
+  /// Readings being sent by the running import.
+  int importTotal = 0;
+
+  /// clientUuids of this file's readings that are already saved (imported
+  /// before). They are not sent again; see [GlucoseCsv.clientUuidFor].
+  Set<String> savedUuids = const {};
+
+  /// True while asking the backend which readings are already saved.
+  bool checkingSaved = false;
+
   LogStore<GlucoseRecord> get _store => widget.store ?? glucoseStore;
 
   List<CsvGlucoseRow> get validRows => rows.where((r) => r.isValid).toList();
@@ -58,6 +68,17 @@ class _CsvImportScreenState extends State<CsvImportScreen> {
   int get invalidCount => rows.length - validRows.length;
 
   int get validCount => validRows.length;
+
+  /// Valid readings that are not saved yet: what Import sends.
+  List<CsvGlucoseRow> get newRows =>
+      validRows.where((r) => !savedUuids.contains(r.clientUuid)).toList();
+
+  int get newCount => newRows.length;
+
+  int get alreadySavedCount => validCount - newCount;
+
+  bool isAlreadySaved(CsvGlucoseRow row) =>
+      row.isValid && savedUuids.contains(row.clientUuid);
 
   void _show(String message) {
     ScaffoldMessenger.of(context)
@@ -100,6 +121,54 @@ class _CsvImportScreenState extends State<CsvImportScreen> {
       rows = parsed;
       fileError = error;
       importedSoFar = 0;
+      savedUuids = const {};
+    });
+
+    await _checkSaved(parsed);
+  }
+
+  /// Which valid readings of [file] the patient has already saved: their
+  /// logs between the file's first and last reading, matched by clientUuid.
+  /// Without a connection nothing is marked; the backend still keeps one
+  /// log per clientUuid, so nothing is saved twice.
+  Future<void> _checkSaved(List<CsvGlucoseRow> file) async {
+    final valid = file.where((r) => r.isValid).toList();
+    if (valid.isEmpty) {
+      return;
+    }
+
+    var first = valid.first.measuredAt!;
+    var last = first;
+    for (final row in valid) {
+      final at = row.measuredAt!;
+      if (at.isBefore(first)) first = at;
+      if (at.isAfter(last)) last = at;
+    }
+
+    setState(() => checkingSaved = true);
+    var saved = <String>{};
+    try {
+      final logs = await _store.fetch(
+        from: first,
+        // The backend's window ends before "to".
+        to: last.add(const Duration(seconds: 1)),
+      );
+      final ids = {for (final row in valid) row.clientUuid};
+      saved = {
+        for (final log in logs)
+          if (log.clientUuid != null && ids.contains(log.clientUuid))
+            log.clientUuid!,
+      };
+    } on ApiException {
+      // Offline or failed: import as usual.
+    }
+
+    if (!mounted || !identical(rows, file)) {
+      return;
+    }
+    setState(() {
+      savedUuids = saved;
+      checkingSaved = false;
     });
   }
 
@@ -108,20 +177,25 @@ class _CsvImportScreenState extends State<CsvImportScreen> {
       _show('Please select a CSV file first.');
       return;
     }
-    final toSave = validRows;
+    final toSave = newRows;
     if (toSave.isEmpty) {
-      _show('There is no valid reading to import.');
+      _show(validCount > 0
+          ? 'These readings were already imported.'
+          : 'There is no valid reading to import.');
       return;
     }
+    final skippedAsSaved = alreadySavedCount;
 
     setState(() {
       isImporting = true;
       importedSoFar = 0;
+      importTotal = toSave.length;
     });
 
     var saved = 0;
     var queued = 0;
     final failed = <String>[];
+    final nowSaved = {...savedUuids};
 
     for (final row in toSave) {
       try {
@@ -130,6 +204,7 @@ class _CsvImportScreenState extends State<CsvImportScreen> {
           queued++;
         } else {
           saved++;
+          nowSaved.add(row.clientUuid);
         }
       } on ApiException catch (e) {
         failed.add('Line ${row.line}: ${e.message}');
@@ -140,12 +215,17 @@ class _CsvImportScreenState extends State<CsvImportScreen> {
       setState(() => importedSoFar++);
     }
 
-    setState(() => isImporting = false);
+    // A second tap on Import then sends nothing again.
+    setState(() {
+      isImporting = false;
+      savedUuids = nowSaved;
+    });
 
     final parts = [
       if (saved > 0) '$saved reading${saved == 1 ? '' : 's'} imported',
       if (queued > 0) '$queued saved on this phone, sent when online',
       if (failed.isNotEmpty) '${failed.length} rejected',
+      if (skippedAsSaved > 0) '$skippedAsSaved already imported',
       if (invalidCount > 0) '$invalidCount skipped',
     ];
     _show('${parts.join(', ')}.');
@@ -251,7 +331,8 @@ class _CsvImportScreenState extends State<CsvImportScreen> {
               height: 56,
               child: ElevatedButton.icon(
                 onPressed: isImporting ||
-                        (selectedFileName != null && validCount == 0)
+                        checkingSaved ||
+                        (selectedFileName != null && newCount == 0)
                     ? null
                     : _importData,
                 icon: isImporting
@@ -268,10 +349,14 @@ class _CsvImportScreenState extends State<CsvImportScreen> {
                       ),
                 label: Text(
                   isImporting
-                      ? 'Importing $importedSoFar of $validCount...'
-                      : validCount > 0
-                          ? 'Import $validCount reading${validCount == 1 ? '' : 's'}'
-                          : 'Import Data',
+                      ? 'Importing $importedSoFar of $importTotal...'
+                      : checkingSaved
+                          ? 'Checking saved readings...'
+                          : newCount > 0
+                              ? 'Import $newCount reading${newCount == 1 ? '' : 's'}'
+                              : alreadySavedCount > 0
+                                  ? 'Already imported'
+                                  : 'Import Data',
                   style: const TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
@@ -588,7 +673,7 @@ class _CsvImportScreenState extends State<CsvImportScreen> {
             const SizedBox(height: 6),
 
             for (final row in rows.take(previewLimit))
-              _PreviewRow(row: row),
+              _PreviewRow(row: row, alreadySaved: isAlreadySaved(row)),
 
             if (rows.length > previewLimit)
               Padding(
@@ -690,65 +775,82 @@ class _CsvImportScreenState extends State<CsvImportScreen> {
 
   Widget _buildValidationCard() {
     final hasErrors = invalidCount > 0;
+    final allSaved = !hasErrors && newCount == 0 && alreadySavedCount > 0;
+    final saved = alreadySavedCount;
+    final savedText = saved == 0
+        ? ''
+        : '$saved already imported and will be skipped. ';
+
+    final String title;
+    final String text;
+    if (hasErrors) {
+      title = 'Some rows will be skipped';
+      text = '$invalidCount of ${rows.length} rows have a problem and will '
+          'be skipped. $savedText'
+          '${newCount == 0 ? 'Nothing new to import.' : '$newCount can be imported.'}';
+    } else if (allSaved) {
+      title = 'Already imported';
+      text = 'All ${rows.length} readings of this file are already saved. '
+          'Nothing new to import.';
+    } else if (saved > 0) {
+      title = 'Data ready to import';
+      text = '$savedText$newCount new reading${newCount == 1 ? '' : 's'} '
+          'can be imported.';
+    } else {
+      title = 'Data ready to import';
+      text = 'All ${rows.length} readings passed validation.';
+    }
+
+    final Color background;
+    final Color accent;
+    final Color body;
+    final IconData icon;
+    if (hasErrors) {
+      background = const Color(0xFFFFEEF1);
+      accent = const Color(0xFFBA4A61);
+      body = const Color(0xFF805E66);
+      icon = Icons.warning_amber_rounded;
+    } else if (allSaved) {
+      background = const Color(0xFFEAF3FE);
+      accent = const Color(0xFF1667B8);
+      body = const Color(0xFF52657A);
+      icon = Icons.task_alt_rounded;
+    } else {
+      background = const Color(0xFFEAF8EE);
+      accent = const Color(0xFF2D8758);
+      body = const Color(0xFF587061);
+      icon = Icons.check_circle_rounded;
+    }
 
     return Container(
+      key: const Key('csvValidationCard'),
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: hasErrors
-            ? const Color(0xFFFFEEF1)
-            : const Color(0xFFEAF8EE),
+        color: background,
         borderRadius: BorderRadius.circular(18),
       ),
       child: Row(
-        crossAxisAlignment:
-            CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            hasErrors
-                ? Icons.warning_amber_rounded
-                : Icons.check_circle_rounded,
-            color: hasErrors
-                ? const Color(0xFFE95D76)
-                : const Color(0xFF35B779),
-            size: 22,
-          ),
-
+          Icon(icon, color: accent, size: 22),
           const SizedBox(width: 10),
-
           Expanded(
             child: Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  hasErrors
-                      ? 'Some rows will be skipped'
-                      : 'Data ready to import',
+                  title,
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w800,
-                    color: hasErrors
-                        ? const Color(0xFFBA4A61)
-                        : const Color(0xFF2D8758),
+                    color: accent,
                   ),
                 ),
-
                 const SizedBox(height: 4),
-
                 Text(
-                  hasErrors
-                      ? '$invalidCount of ${rows.length} rows have a problem '
-                          'and will be skipped. '
-                          '$validCount can be imported.'
-                      : 'All ${rows.length} readings passed validation.',
-                  style: TextStyle(
-                    fontSize: 11,
-                    height: 1.45,
-                    color: hasErrors
-                        ? const Color(0xFF805E66)
-                        : const Color(0xFF587061),
-                  ),
+                  text,
+                  style: TextStyle(fontSize: 11, height: 1.45, color: body),
                 ),
               ],
             ),
@@ -762,7 +864,10 @@ class _CsvImportScreenState extends State<CsvImportScreen> {
 class _PreviewRow extends StatelessWidget {
   final CsvGlucoseRow row;
 
-  const _PreviewRow({required this.row});
+  /// A valid reading that was imported before: shown as "Saved".
+  final bool alreadySaved;
+
+  const _PreviewRow({required this.row, this.alreadySaved = false});
 
   static String _two(int n) => n.toString().padLeft(2, '0');
 
@@ -835,20 +940,28 @@ class _PreviewRow extends StatelessWidget {
                     vertical: 5,
                   ),
                   decoration: BoxDecoration(
-                    color: isValid
-                        ? const Color(0xFFEAF8EE)
-                        : const Color(0xFFFFEEF1),
+                    color: alreadySaved
+                        ? const Color(0xFFEAF3FE)
+                        : isValid
+                            ? const Color(0xFFEAF8EE)
+                            : const Color(0xFFFFEEF1),
                     borderRadius: BorderRadius.circular(9),
                   ),
                   child: Text(
-                    isValid ? 'Valid' : 'Invalid',
+                    alreadySaved
+                        ? 'Saved'
+                        : isValid
+                            ? 'Valid'
+                            : 'Invalid',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 9,
                       fontWeight: FontWeight.w800,
-                      color: isValid
-                          ? const Color(0xFF2D8758)
-                          : const Color(0xFFBA4A61),
+                      color: alreadySaved
+                          ? const Color(0xFF1667B8)
+                          : isValid
+                              ? const Color(0xFF2D8758)
+                              : const Color(0xFFBA4A61),
                     ),
                   ),
                 ),

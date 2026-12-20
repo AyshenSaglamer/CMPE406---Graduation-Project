@@ -12,12 +12,17 @@ class GlucoseRecord implements LogRecord {
 
   final String? notes;
 
+  /// The id the app gave the log when saving it (null for older logs).
+  /// A CSV import uses it to see which rows of a file are already saved.
+  final String? clientUuid;
+
   const GlucoseRecord({
     required this.id,
     required this.value,
     required this.dateTime,
     required this.measurementTime,
     this.notes,
+    this.clientUuid,
   });
 
   @override
@@ -37,6 +42,7 @@ class GlucoseRecord implements LogRecord {
         json['mealContext'] as String?,
       ),
       notes: json['notes'] as String?,
+      clientUuid: json['clientUuid'] as String?,
     );
   }
 
