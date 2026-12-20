@@ -73,6 +73,7 @@ class HealthDataAccessTest {
                 Map.entry(PatientDataType.CLINICAL, "reports"),
                 // One audit entity type per clinical resource (their ids come from different sequences).
                 Map.entry(PatientDataType.LAB_RESULTS, "reports"),
+                Map.entry(PatientDataType.LAB_DOCUMENTS, "reports"),
                 Map.entry(PatientDataType.VITAL_SIGNS, "reports"),
                 Map.entry(PatientDataType.SCREENINGS, "reports"),
                 Map.entry(PatientDataType.CLINICAL_EVENTS, "reports"),
