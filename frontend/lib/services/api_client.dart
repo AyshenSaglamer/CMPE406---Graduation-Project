@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -113,6 +114,19 @@ class ApiClient {
       auth: auth,
       timeout: _uploadTimeout,
     );
+  }
+
+  /// GET a file (e.g. an uploaded lab report): the raw bytes of the answer
+  /// instead of decoded JSON. Errors are [ApiException]s like any request.
+  Future<Uint8List> getBytes(String path) async {
+    final bytes = await _execute(
+      () async => http.Request('GET', _uri(path))
+        ..headers.addAll(await _headers(auth: true)),
+      auth: true,
+      timeout: _uploadTimeout,
+      raw: true,
+    );
+    return bytes as Uint8List;
   }
 
   /// Gets a new access token with the saved refresh token
@@ -241,6 +255,7 @@ class ApiClient {
     required bool auth,
     Duration? timeout,
     bool retried = false,
+    bool raw = false,
   }) async {
     final request = await build();
     final http.Response response;
@@ -265,6 +280,12 @@ class ApiClient {
       );
     }
 
+    if (raw &&
+        response.statusCode >= 200 &&
+        response.statusCode < 300) {
+      return response.bodyBytes;
+    }
+
     final decoded = _decode(response);
 
     if (response.statusCode >= 200 &&
@@ -274,7 +295,8 @@ class ApiClient {
 
     if (response.statusCode == 401 && auth) {
       if (!retried && await refreshSession()) {
-        return _execute(build, auth: auth, timeout: timeout, retried: true);
+        return _execute(build,
+            auth: auth, timeout: timeout, retried: true, raw: raw);
       }
       await TokenStorage.clear();
       onUnauthorized?.call();

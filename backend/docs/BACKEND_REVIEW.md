@@ -183,7 +183,7 @@ Tüm adresler `/api/v1` ile başlar (actuator hariç).
 - W3 = Health logs & alerts (Week 2 Day 3)
 - W4 = AI workflow (Week 2 Day 4)
 
-Bunlara ek olarak `ProtectedRoutesTest` (2. gün; 3. günde 30, 4. günde 31, birleştirmede 32, 5. günde 34, klinik API ile 96, Nilsu'nun doktor paneliyle birleşince 100, `POST /admin/clinicians` ile 101, yemek kataloğuyla 105, sistem durumuyla 106, takım reposundaki Food Vision'ın iki ucuyla (`POST /ai/food/nutrition`, `GET /ai/food/search`) 108, Smart Food Memory'nin beş analiziyle (`/ai/patients/{id}/nutrition`, `/nutrition/comparison`, `/nutrition/weekly`, `/nutrition/patterns`, `/meals/{mealId}/response`) 113 endpoint'e güncellendi; rol kuralları ayrıca `AuthorizationMatrixTest`'te) tablodaki tüm endpoint'leri token'sız çağırır ve yalnızca `register`, `login` ve `health`'in 401 dışında cevap verdiğini doğrular.
+Bunlara ek olarak `ProtectedRoutesTest` (2. gün; 3. günde 30, 4. günde 31, birleştirmede 32, 5. günde 34, klinik API ile 96, Nilsu'nun doktor paneliyle birleşince 100, `POST /admin/clinicians` ile 101, yemek kataloğuyla 105, sistem durumuyla 106, takım reposundaki Food Vision'ın iki ucuyla (`POST /ai/food/nutrition`, `GET /ai/food/search`) 108, Smart Food Memory'nin beş analiziyle (`/ai/patients/{id}/nutrition`, `/nutrition/comparison`, `/nutrition/weekly`, `/nutrition/patterns`, `/meals/{mealId}/response`) 113, tahlil belgelerinin dört ucuyla (`/patients/{id}/lab-documents`) 117 endpoint'e güncellendi; rol kuralları ayrıca `AuthorizationMatrixTest`'te) tablodaki tüm endpoint'leri token'sız çağırır ve yalnızca `register`, `login` ve `health`'in 401 dışında cevap verdiğini doğrular.
 
 ### 3.1 Kimlik, kullanıcı, hasta özeti, yapay zekâ
 
@@ -264,6 +264,7 @@ Hepsi `/api/v1` altında. Okuma `reports` izni ister, yazma `clinical_write` ist
 |---|---|---|---|---|---|---|
 | `GET /lab-test-types` | giriş yapmış herkes | katalog | 200 | 401 | `ClinicalWebTest` (`labTestTypesListedForAnyRole`) | Clinical |
 | `POST/GET/GET {id}/PUT/DELETE /patients/{id}/lab-results` (5) | hasta, bakıcı, doktor | `reports` / `clinical_write`; yazar kuralı | 201 / 200 / 204 | 400, 401, 403, 404 | `LabResultServiceTest`, `ClinicalApiIntegrationTest` | Clinical |
+| `POST/GET/GET {id}/file/DELETE /patients/{id}/lab-documents` (4) | hasta, bakıcı, doktor | `reports` / `clinical_write`; yükleyen kuralı | 201 / 200 / 204 | 400, 401, 403, 404, 413 | `LabDocumentServiceTest`, `LabDocumentFileTest` | Clinical |
 | `.../vital-signs` (5) | aynı | aynı | aynı | aynı | `VitalSignServiceTest`, `ClinicalApiIntegrationTest` | Clinical |
 | `.../screenings` (5) | aynı | aynı | aynı | aynı | `ScreeningServiceTest`, `ClinicalApiIntegrationTest` | Clinical |
 | `.../clinical-events` (5) | aynı | aynı | aynı | aynı | `ClinicalEventServiceTest`, `ClinicalApiIntegrationTest` | Clinical |

@@ -44,6 +44,7 @@ import com.diamate.backend.service.CareRelationshipService;
 import com.diamate.backend.service.GlucoseLogService;
 import com.diamate.backend.service.FoodCatalogService;
 import com.diamate.backend.service.InsulinLogService;
+import com.diamate.backend.service.LabDocumentService;
 import com.diamate.backend.service.LabResultService;
 import com.diamate.backend.service.LabTestTypeService;
 import com.diamate.backend.service.MealLogService;
@@ -72,9 +73,9 @@ class ProtectedRoutesTest {
             "POST /api/v1/auth/refresh",
             "GET /api/v1/health");
 
-    // 113 controller endpoints (/actuator/health is not a controller, so it is not counted). When this changes, update the
+    // 117 controller endpoints (/actuator/health is not a controller, so it is not counted). When this changes, update the
     // endpoint inventory in docs/BACKEND_REVIEW.md, the README and AuthorizationMatrixTest.
-    private static final int ENDPOINT_COUNT = 113;
+    private static final int ENDPOINT_COUNT = 117;
 
     @Autowired
     private MockMvc mockMvc;
@@ -127,6 +128,9 @@ class ProtectedRoutesTest {
 
     @MockitoBean
     private LabResultService labResultService;
+
+    @MockitoBean
+    private LabDocumentService labDocumentService;
 
     @MockitoBean
     private LabTestTypeService labTestTypeService;

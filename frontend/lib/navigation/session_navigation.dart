@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/activity_store.dart';
 import '../data/glucose_store.dart';
 import '../data/insulin_store.dart';
+import '../data/lab_store.dart';
 import '../data/meal_store.dart';
 import '../models/user_role.dart';
 import '../screens/caregiver_dashboard_screen.dart';
@@ -39,6 +40,7 @@ Future<void> logoutAndReturnToStart(BuildContext context) async {
   insulinStore.clear();
   mealStore.clear();
   activityStore.clear();
+  labStore.clear();
 
   if (!context.mounted) {
     return;
