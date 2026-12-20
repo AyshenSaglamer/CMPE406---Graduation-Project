@@ -584,10 +584,18 @@ class _HomeTab extends StatelessWidget {
           const _DoctorNotesCard(),
           const _FoodMemoryCard(),
           // ----------------------------
-          // HEALTH METRICS
-          // A card sums up one kind of record; tapping it opens that kind's
+          // RECENT ACTIVITY
+          // A card sums up one kind of record (latest glucose, today's
+          // insulin, meals and activity); tapping it opens that kind's
           // history. New records are added from Quick Actions or the Add tab.
           // ----------------------------
+          const Padding(
+            padding: EdgeInsets.only(top: 8, bottom: 10),
+            child: Text(
+              'Recent Activity',
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+            ),
+          ),
           ListenableBuilder(
             listenable: Listenable.merge([
               glucoseStore,
@@ -780,120 +788,6 @@ class _HomeTab extends StatelessWidget {
                 ),
               ),
             ],
-          ),
-          const SizedBox(height: 22),
-          // ----------------------------
-          // RECENT ACTIVITY
-          // The latest record of each kind (glucose, insulin, meal,
-          // activity); a row opens the history of its kind, like the cards.
-          // ----------------------------
-          const Text(
-            'Recent Activity',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
-          ),
-          const SizedBox(height: 8),
-          ListenableBuilder(
-            listenable: Listenable.merge([
-              glucoseStore,
-              insulinStore,
-              mealStore,
-              activityStore,
-            ]),
-            builder: (context, child) {
-              final cards = <Widget>[];
-
-              final glucose = glucoseStore.latest;
-              if (glucose != null) {
-                cards.add(
-                  _RecentActivityCard(
-                    icon: Icons.water_drop_rounded,
-                    iconBackground: const Color(0xFFFFEEF1),
-                    iconColor: const Color(0xFFE95D76),
-                    title: 'Blood Glucose',
-                    subtitle:
-                        '${glucose.measurementTime} \u2022 ${formatRelativeDay(glucose.dateTime)}',
-                    value: '${formatNumber(glucose.value)} mg/dL',
-                    onTap: () {
-                      _open(context, const GlucoseChartScreen());
-                    },
-                  ),
-                );
-              }
-
-              final insulin = insulinStore.latest;
-              if (insulin != null) {
-                cards.add(
-                  _RecentActivityCard(
-                    icon: Icons.medication_rounded,
-                    iconBackground: const Color(0xFFF0ECFF),
-                    iconColor: const Color(0xFF765BD4),
-                    title: insulin.displayName,
-                    subtitle: formatRelativeDay(insulin.administeredAt),
-                    value: '${formatNumber(insulin.doseUnits)} units',
-                    onTap: () {
-                      _open(context, const InsulinHistoryScreen());
-                    },
-                  ),
-                );
-              }
-
-              final meal = mealStore.latest;
-              if (meal != null) {
-                cards.add(
-                  _RecentActivityCard(
-                    icon: Icons.restaurant_rounded,
-                    iconBackground: const Color(0xFFFFF2E2),
-                    iconColor: const Color(0xFFF0A126),
-                    title: meal.mealType,
-                    subtitle: formatRelativeDay(meal.eatenAt),
-                    value: meal.carbsG == null
-                        ? '\u2014'
-                        : '${formatNumber(meal.carbsG!)} g',
-                    onTap: () {
-                      _open(context, const FoodMemoryScreen());
-                    },
-                  ),
-                );
-              }
-
-              final activity = activityStore.latest;
-              if (activity != null) {
-                cards.add(
-                  _RecentActivityCard(
-                    icon: Icons.directions_run_rounded,
-                    iconBackground: const Color(0xFFEAF8EE),
-                    iconColor: const Color(0xFF35B779),
-                    title: activityLabel(activity.activityType),
-                    subtitle: formatRelativeDay(activity.startedAt),
-                    value: activity.durationMinutes == null
-                        ? '\u2014'
-                        : '${formatNumber(activity.durationMinutes!)} min',
-                    onTap: () {
-                      _open(context, const ActivityHistoryScreen());
-                    },
-                  ),
-                );
-              }
-
-              if (cards.isEmpty) {
-                return const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 8),
-                  child: Text(
-                    'No records in the last 14 days yet.',
-                    style: TextStyle(fontSize: 13, color: Color(0xFF718096)),
-                  ),
-                );
-              }
-
-              return Column(
-                children: [
-                  for (var i = 0; i < cards.length; i++) ...[
-                    if (i > 0) const SizedBox(height: 10),
-                    cards[i],
-                  ],
-                ],
-              );
-            },
           ),
           const _NextReminderCard(),
         ],
@@ -1221,79 +1115,6 @@ class _QuickActionCard extends StatelessWidget {
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _RecentActivityCard extends StatelessWidget {
-  final IconData icon;
-  final Color iconBackground;
-  final Color iconColor;
-  final String title;
-  final String subtitle;
-  final String value;
-
-  /// Opens the full list of this kind; null = not tappable.
-  final VoidCallback? onTap;
-  const _RecentActivityCard({
-    required this.icon,
-    required this.iconBackground,
-    required this.iconColor,
-    required this.title,
-    required this.subtitle,
-    required this.value,
-    this.onTap,
-  });
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-        padding: const EdgeInsets.all(13),
-        child: Row(
-          children: [
-            Container(
-              width: 46,
-              height: 46,
-              decoration: BoxDecoration(
-                color: iconBackground,
-                borderRadius: BorderRadius.circular(15),
-              ),
-              child: Icon(icon, color: iconColor, size: 21),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    subtitle,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: Color(0xFF718096),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Text(
-              value,
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
-            ),
-          ],
-        ),
         ),
       ),
     );
