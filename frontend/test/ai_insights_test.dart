@@ -124,7 +124,8 @@ void main() {
       expect(s.abovePercent, 25.0);
       expect(s.hasTimeInRange, isTrue);
       expect(s.prediction!.trend, AiTrendPrediction.higher);
-      expect(s.prediction!.label, 'Trending higher');
+      expect(s.prediction!.label, 'likely higher');
+      expect(s.prediction!.confidenceWords, '71% confidence');
       expect(s.prediction!.confidenceText, '71%');
       // Blank insights are dropped.
       expect(s.insights, hasLength(2));
@@ -203,11 +204,18 @@ void main() {
       expect(find.text('In range 67%'), findsOneWidget);
       expect(find.text('Low 8%'), findsOneWidget);
       expect(find.text('High 25%'), findsOneWidget);
-      expect(find.text('Next glucose: Trending higher'), findsOneWidget);
+      expect(find.text('Next reading: likely higher'), findsOneWidget);
       expect(find.textContaining('71% confidence'), findsOneWidget);
-      expect(find.text('Glucose was higher after evening meals.'),
+      // A family member's card: about "readings", not "your readings".
+      expect(
+          find.text('More than half of the readings (67%) were in the target '
+              'range. The usual goal is more than 70%.'),
           findsOneWidget);
-      expect(find.text('Not medical advice.'), findsOneWidget);
+      expect(find.textContaining('8% of readings were low'), findsOneWidget);
+      // The service's technical sentences are replaced, not added.
+      expect(find.textContaining('average glucose value'), findsNothing);
+      expect(find.textContaining('This is not medical advice'), findsOneWidget);
+      expect(find.text('Not medical advice.'), findsNothing);
     });
 
     testWidgets('90-day period is labelled as the last 30 days',
@@ -232,7 +240,7 @@ void main() {
           ));
       await tester.pump();
 
-      expect(find.text('Next glucose: Trending higher'), findsOneWidget);
+      expect(find.text('Next reading: likely higher'), findsOneWidget);
       expect(backend.requests, hasLength(2));
     });
 
@@ -266,6 +274,141 @@ void main() {
       await pump(tester);
 
       expect(find.textContaining('not available right now'), findsOneWidget);
+    });
+  });
+
+  group('plainInsights', () {
+    /// What the ai-service sends today (personalized_patterns and the
+    /// confidence object), trimmed to the fields the app reads.
+    Map<String, dynamic> current({
+      double inRange = 79.1,
+      double below = 2.3,
+      double sd = 40.4,
+      String recent = 'LOWER',
+      String mealStrength = 'MODERATE',
+      String activityStrength = 'WEAK',
+    }) =>
+        {
+          'record_count': 43,
+          'configured_range': {'low_mg_dl': 70.0, 'high_mg_dl': 180.0},
+          'analytics': {
+            'glucose_statistics': {'mean': 154.2, 'standard_deviation': sd},
+            'time_in_range': {
+              'below_range_percentage': below,
+              'time_in_range_percentage': inRange,
+              'above_range_percentage': 100 - inRange - below,
+            },
+          },
+          'personalized_patterns': {
+            'status': 'SUCCESS',
+            'patterns': {
+              'recent_glucose': {
+                'status': 'SUCCESS',
+                'pattern': recent,
+                'previous_average_mg_dl': 159.76,
+                'recent_average_mg_dl': 148.86,
+              },
+              'meal_glucose': {
+                'status': 'SUCCESS',
+                'correlation': 0.68,
+                'direction': 'POSITIVE',
+                'strength': mealStrength,
+              },
+              'activity_glucose': {
+                'status': 'SUCCESS',
+                'correlation': -0.25,
+                'direction': 'NEGATIVE',
+                'strength': activityStrength,
+              },
+            },
+          },
+          'ml_prediction': {
+            'status': 'AVAILABLE',
+            'result': {
+              'prediction': 'STABLE',
+              'confidence': {'score': 0.916, 'level': 'HIGH'},
+            },
+          },
+          'insight_summary': {
+            'insights': [
+              'The standard deviation of the logged glucose values was 40.4 mg/dL.',
+            ],
+          },
+        };
+
+    test('the patient reads everyday words, no statistics terms', () {
+      final lines = plainInsights(AiSummary.fromJson(current()));
+
+      expect(lines, [
+        'Most of your readings (79%) were in your target range. That meets '
+            'the usual goal of more than 70%.',
+        'A few of your readings (2%) were low (under 70 mg/dL).',
+        'Your readings have come down lately: 149 mg/dL on average, '
+            'compared with 160 before.',
+        'Meals with more carbs were often followed by higher readings.',
+        'When you were more active, readings tended to be a little lower.',
+        'Your readings were fairly steady, without big ups and downs.',
+      ]);
+      for (final line in lines) {
+        expect(line, isNot(contains('correlation')));
+        expect(line, isNot(contains('standard deviation')));
+        expect(line, isNot(contains('probability')));
+      }
+    });
+
+    test('below the goals it says so and points to the care team', () {
+      final lines = plainInsights(AiSummary.fromJson(
+          current(inRange: 52, below: 9, sd: 70, recent: 'HIGHER')));
+
+      expect(lines[0], 'More than half of your readings (52%) were in your '
+          'target range. The usual goal is more than 70%.');
+      expect(lines[1], '9% of your readings were low (under 70 mg/dL). The '
+          'usual goal is less than 4%, so talk with your care team about '
+          'these lows.');
+      expect(lines[2], startsWith('Your readings have gone up lately'));
+      expect(lines.last, 'Your readings went up and down a lot. Steadier '
+          'readings are safer; ask your care team what could help.');
+    });
+
+    test('a weak meal pattern is "sometimes"; a strong activity one has no '
+        '"a little"', () {
+      final lines = plainInsights(AiSummary.fromJson(
+          current(mealStrength: 'WEAK', activityStrength: 'STRONG')));
+
+      expect(lines, contains('Meals with more carbs were sometimes followed '
+          'by higher readings.'));
+      expect(lines, contains('When you were more active, readings tended to '
+          'be lower.'));
+    });
+
+    test('for a family member it speaks about "readings"', () {
+      final lines =
+          plainInsights(AiSummary.fromJson(current()), self: false);
+
+      expect(lines.first, 'Most readings (79%) were in the target range. '
+          'That meets the usual goal of more than 70%.');
+      expect(lines[1], 'A few readings (2%) were low (under 70 mg/dL).');
+      expect(lines.any((l) => l.contains('your')), isFalse);
+      expect(lines, contains('When they were more active, readings tended to '
+          'be a little lower.'));
+    });
+
+    test('the confidence object becomes words', () {
+      final s = AiSummary.fromJson(current());
+
+      expect(s.prediction!.label, 'likely about the same');
+      expect(s.prediction!.confidenceText, '92%');
+      expect(s.prediction!.confidenceWords, 'high confidence');
+    });
+
+    test('without any numbers the service sentences are kept', () {
+      final s = AiSummary.fromJson({
+        'insight_summary': {
+          'insights': ['Glucose was higher after evening meals.'],
+        },
+      });
+
+      expect(plainInsights(s), ['Glucose was higher after evening meals.']);
     });
   });
 }
