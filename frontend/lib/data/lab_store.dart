@@ -114,20 +114,26 @@ LabTargetStatus labTargetStatus(LabResultRecord r, LabTestType? type) {
   return LabTargetStatus.inRange;
 }
 
-/// The logged-in patient's lab results and lab report files:
+/// A patient's lab results and lab report files:
 ///   /api/v1/lab-test-types
 ///   /api/v1/patients/{id}/lab-results
 ///   /api/v1/patients/{id}/lab-documents
+/// [patientId] reads another patient's (a doctor with the patient's
+/// "reports" permission, web panel); default: the logged-in patient.
 class LabStore extends ChangeNotifier {
-  LabStore({ApiClient? api}) : _api = api ?? apiClient;
+  LabStore({ApiClient? api, this.patientId}) : _api = api ?? apiClient;
 
   final ApiClient _api;
+  final int? patientId;
 
   List<LabTestType> types = const [];
   List<LabResultRecord> results = const [];
   List<LabDocumentRecord> documents = const [];
 
   String get _base {
+    if (patientId != null) {
+      return '/patients/$patientId';
+    }
     final user = authService.currentUser;
     if (user == null) {
       throw StateError('No logged-in user.');

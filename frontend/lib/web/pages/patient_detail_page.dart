@@ -2,19 +2,23 @@ import 'package:flutter/material.dart';
 
 import '../../data/alert_store.dart';
 import '../../data/care_patients_store.dart';
+import '../../data/lab_store.dart';
 import '../../data/patient_detail_store.dart';
 import '../../data/recommendation_store.dart';
 import '../../services/api_exception.dart';
 import '../../theme/app_theme.dart';
+import '../download_file.dart';
 import '../widgets/alert_row.dart';
 import '../widgets/glucose_trend_chart.dart';
+import '../widgets/lab_reports_card.dart';
 import '../widgets/notes_card.dart';
 import '../widgets/panel_card.dart';
 import 'patients_page.dart' show RangeBar, GlucoseColors, timeAgo;
 
 /// One patient for their doctor: who they are and what they share, glucose
 /// statistics and chart for a period, notes to the patient, alerts (mark seen
-/// / resolve) and the meals, insulin and activity they logged. Every data part
+/// / resolve), the meals, insulin and activity they logged, and their lab
+/// results and uploaded lab reports. Every data part
 /// follows the patient's permissions; what is not shared says so. Notes need
 /// no permission: any doctor on the care team writes them.
 class PatientDetailPage extends StatefulWidget {
@@ -25,6 +29,8 @@ class PatientDetailPage extends StatefulWidget {
     required this.onBack,
     this.store,
     this.notesStore,
+    this.labStore,
+    this.labDownload,
     this.now,
     this.backLabel = 'All patients',
   });
@@ -43,6 +49,12 @@ class PatientDetailPage extends StatefulWidget {
 
   /// Defaults to the app's [recommendationStore].
   final RecommendationStore? notesStore;
+
+  /// Defaults to a [LabStore] for [patientId].
+  final LabStore? labStore;
+
+  /// Defaults to the browser download; tests pass a fake.
+  final FileDownloader? labDownload;
 
   /// Fixed "now" for tests.
   final DateTime? now;
@@ -169,6 +181,14 @@ class _PatientDetailPageState extends State<PatientDetailPage> {
           _glucoseSection(p),
           const SizedBox(height: 20),
           NotesCard(patientId: p.id, store: widget.notesStore),
+          const SizedBox(height: 20),
+          LabReportsCard(
+            key: ValueKey('labs-${p.id}-${p.canViewReports}'),
+            patientId: p.id,
+            shared: p.canViewReports,
+            store: widget.labStore,
+            download: widget.labDownload ?? downloadFile,
+          ),
           const SizedBox(height: 20),
           LayoutBuilder(builder: (context, constraints) {
             final alertsCard = _AlertsCard(
