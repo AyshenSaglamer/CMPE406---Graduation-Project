@@ -6,7 +6,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gradia/data/lab_store.dart';
+import 'package:gradia/data/lab_trends.dart';
 import 'package:gradia/screens/lab_results_screen.dart';
+import 'package:gradia/screens/lab_trend_screen.dart';
 import 'package:gradia/services/api_client.dart';
 import 'package:gradia/services/auth_service.dart';
 import 'package:gradia/services/lab_document_reader.dart';
@@ -219,6 +221,126 @@ void main() {
     expect(find.text('LDL cholesterol'), findsOneWidget);
     expect(find.text('In range'), findsOneWidget);
     expect(find.text('Tahlil Aralık.pdf'), findsOneWidget);
+  });
+
+  group('trend', () {
+    Map<String, dynamic> result(int id, String test, num value, String at,
+            {String? unit}) =>
+        {
+          'id': id,
+          'testType': test,
+          'value': value,
+          'unit': unit ?? (test == 'HBA1C' ? '%' : 'mg/dL'),
+          'takenAt': at,
+        };
+
+    void history() => backend.results.addAll([
+          result(1, 'HBA1C', 8.6, '2026-06-10T06:00:00Z'),
+          result(2, 'HBA1C', 8.2, '2026-09-14T06:00:00Z'),
+          result(3, 'HBA1C', 7.8, '2026-12-14T06:00:00Z'),
+          result(4, 'LDL', 138, '2026-12-14T06:00:00Z'),
+        ]);
+
+    test('results are grouped per test, latest test first, newest first', () {
+      LabResultRecord r(Map<String, dynamic> j) => LabResultRecord.fromJson(j);
+      final types = [
+        for (final t in FakeBackend.types) LabTestType.fromJson(t),
+      ];
+      final trends = labTrends([
+        r(result(1, 'LDL', 120, '2026-03-01T06:00:00Z')),
+        r(result(2, 'HBA1C', 8.2, '2026-09-14T06:00:00Z')),
+        r(result(3, 'HBA1C', 7.8, '2026-12-14T06:00:00Z')),
+        r(result(4, 'FASTING_GLUCOSE', 142, '2026-12-14T06:00:00Z')),
+      ], types);
+
+      // Same day: catalogue order (HbA1c before fasting glucose).
+      expect(trends.map((t) => t.code), ['HBA1C', 'FASTING_GLUCOSE', 'LDL']);
+      final a1c = trends.first;
+      expect(a1c.latest.value, 7.8);
+      expect(a1c.previous!.value, 8.2);
+      expect(a1c.change, closeTo(-0.4, 1e-9));
+      expect(a1c.chartPoints.map((p) => p.value), [8.2, 7.8]);
+      expect(labChangeText(a1c), 'Down 0.4 % since 14/09/2026');
+      expect(labChangeText(trends[2]), isNull);
+    });
+
+    test('a result in another unit is not compared or drawn', () {
+      final trend = LabTrend(code: 'GLUCOSE', type: null, results: [
+        LabResultRecord.fromJson(
+            result(2, 'GLUCOSE', 7.9, '2026-12-14T06:00:00Z', unit: 'mmol/L')),
+        LabResultRecord.fromJson(
+            result(1, 'GLUCOSE', 142, '2026-09-14T06:00:00Z')),
+      ]);
+
+      expect(trend.change, isNull);
+      expect(trend.chartPoints, hasLength(1));
+    });
+
+    testWidgets('one card per test with the change since the last result',
+        (tester) async {
+      history();
+      await open(tester);
+
+      expect(find.text('HbA1c'), findsOneWidget);
+      expect(find.text('7.8 %'), findsOneWidget);
+      expect(find.text('Down 0.4 % since 14/09/2026'), findsOneWidget);
+      // Older HbA1c values are in the trend, not repeated in the list.
+      expect(find.text('8.2 %'), findsNothing);
+      expect(find.byType(LabTrendChart), findsOneWidget);
+      // LDL has one result: its date, no chart.
+      expect(find.text('LDL cholesterol'), findsOneWidget);
+      expect(find.text('14/12/2026'), findsOneWidget);
+    });
+
+    testWidgets('a card opens the chart and every result of that test',
+        (tester) async {
+      history();
+      await open(tester);
+
+      await tester.tap(find.text('HbA1c'));
+      await settle(tester);
+
+      expect(find.byType(LabTrendScreen), findsOneWidget);
+      expect(find.text('Latest · 14/12/2026'), findsOneWidget);
+      expect(find.text('Target below 7 %'), findsOneWidget);
+      expect(find.text('Last year · 3 results'), findsOneWidget);
+      expect(find.byType(LabTrendChart), findsOneWidget);
+      expect(find.text('8.6 %'), findsOneWidget);
+      expect(find.text('8.2 %'), findsOneWidget);
+      expect(find.text('Green band: general target range'), findsOneWidget);
+    });
+
+    testWidgets('a result is deleted in the trend view', (tester) async {
+      history();
+      await open(tester);
+      await tester.tap(find.text('HbA1c'));
+      await settle(tester);
+
+      await tester.tap(find.byTooltip('Delete result').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Delete this result?'), findsOneWidget);
+      await tester.tap(find.text('Delete'));
+      await settle(tester);
+
+      expect(backend.requests.last.method, 'DELETE');
+      expect(backend.requests.last.url.path,
+          '/api/v1/patients/7/lab-results/3');
+      // 8.2 is now the latest, compared with 8.6.
+      expect(find.text('Latest · 14/09/2026'), findsOneWidget);
+      expect(find.text('Down 0.4 % since 10/06/2026'), findsOneWidget);
+    });
+
+    testWidgets('a test with one result explains that a trend needs two',
+        (tester) async {
+      backend.results.add(result(4, 'LDL', 138, '2026-12-14T06:00:00Z'));
+      await open(tester);
+      await tester.tap(find.text('LDL cholesterol'));
+      await settle(tester);
+
+      expect(find.textContaining('Only one result so far'), findsOneWidget);
+      expect(find.byType(LabTrendChart), findsNothing);
+      expect(find.text('High'), findsNWidgets(2));
+    });
   });
 
   testWidgets('a photo is read, checked and saved with its values',

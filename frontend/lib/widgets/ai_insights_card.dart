@@ -176,6 +176,8 @@ class _AiInsightsCardState extends State<AiInsightsCard> {
     }
 
     final s = summary!;
+    final self = widget.patientId == null;
+    final insights = plainInsights(s, self: self);
 
     return [
       if (s.hasTimeInRange) ...[
@@ -186,13 +188,13 @@ class _AiInsightsCardState extends State<AiInsightsCard> {
         _PredictionRow(prediction: s.prediction!),
         const SizedBox(height: 14),
       ],
-      if (s.insights.isEmpty)
+      if (insights.isEmpty)
         const Text(
           'No notable patterns in this period.',
           style: TextStyle(fontSize: 13, color: _muted),
         )
       else
-        for (final insight in s.insights)
+        for (final insight in insights)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: Row(
@@ -212,10 +214,15 @@ class _AiInsightsCardState extends State<AiInsightsCard> {
               ],
             ),
           ),
-      if (s.disclaimer != null) ...[
+      ...[
         const SizedBox(height: 6),
+        // The service's disclaimer is long and technical; this says the same.
         Text(
-          s.disclaimer!,
+          self
+              ? 'Based on your logs only. This is not medical advice: do not '
+                  'change your treatment without your care team.'
+              : 'Based on the logs only. This is not medical advice: '
+                  'treatment changes are for the care team.',
           style: const TextStyle(
             fontSize: 10.5,
             height: 1.4,
@@ -319,7 +326,7 @@ class _PredictionRow extends StatelessWidget {
       _ => Icons.trending_flat_rounded,
     };
 
-    final confidence = prediction.confidenceText;
+    final confidence = prediction.confidenceWords;
 
     return Container(
       padding: const EdgeInsets.all(12),
@@ -336,7 +343,7 @@ class _PredictionRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Next glucose: ${prediction.label}',
+                  'Next reading: ${prediction.label}',
                   style: const TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w800,
@@ -345,8 +352,9 @@ class _PredictionRow extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   confidence == null
-                      ? 'Experimental model estimate'
-                      : 'Experimental model estimate • $confidence confidence',
+                      ? 'An experimental estimate from past readings'
+                      : 'An experimental estimate from past readings '
+                          '($confidence)',
                   style: const TextStyle(
                     fontSize: 11,
                     color: Color(0xFF64788B),

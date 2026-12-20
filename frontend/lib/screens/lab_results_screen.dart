@@ -2,17 +2,20 @@ import 'package:flutter/material.dart';
 
 import '../data/lab_store.dart';
 import '../data/lab_text_parser.dart';
+import '../data/lab_trends.dart';
 import '../services/api_exception.dart';
 import '../services/lab_document_reader.dart';
 import '../utils/form_helpers.dart';
 import 'lab_document_viewer_screen.dart';
 import 'lab_entry_screen.dart';
+import 'lab_trend_screen.dart';
 
 const labAccent = Color(0xFF1E9E8F);
 const labAccentLight = Color(0xFFE4F6F3);
 
-/// The patient's lab results of the last year and their uploaded lab
-/// reports. A report can be added from the camera, a photo or a PDF: the
+/// The patient's lab results of the last year, one card per test with its
+/// latest value and how it changed (tap: LabTrendScreen), and their
+/// uploaded lab reports. A report can be added from the camera, a photo or a PDF: the
 /// phone reads the values from it, the patient checks them (LabEntryScreen),
 /// and both the values and the original file are saved.
 class LabResultsScreen extends StatefulWidget {
@@ -195,19 +198,6 @@ class _LabResultsScreenState extends State<LabResultsScreen> {
     return confirmed == true && mounted;
   }
 
-  Future<void> _deleteResult(LabResultRecord r) async {
-    final name = _store.typeOf(r.testType)?.name ?? r.testType;
-    if (!await _confirm('Delete this result?',
-        '$name ${formatNumber(r.value)} ${r.unit}, ${formatDateTime(r.takenAt)}')) {
-      return;
-    }
-    try {
-      await _store.deleteResult(r.id);
-    } on ApiException catch (e) {
-      _showMessage(e.message);
-    }
-  }
-
   Future<void> _deleteDocument(LabDocumentRecord d) async {
     if (!await _confirm('Delete this report?',
         '${d.fileName} will be removed. The values saved from it stay.')) {
@@ -259,11 +249,18 @@ class _LabResultsScreenState extends State<LabResultsScreen> {
                   else if (_store.results.isEmpty)
                     const _Empty('No lab results in the last year.')
                   else
-                    for (final r in _store.results)
-                      _ResultTile(
-                        record: r,
-                        type: _store.typeOf(r.testType),
-                        onDelete: () => _deleteResult(r),
+                    for (final trend in labTrends(_store.results, _store.types))
+                      _TrendTile(
+                        trend: trend,
+                        onOpen: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => LabTrendScreen(
+                              code: trend.code,
+                              store: widget.store,
+                            ),
+                          ),
+                        ),
                       ),
                   const SizedBox(height: 20),
                   const _SectionTitle('Lab Reports'),
@@ -359,73 +356,81 @@ class _SectionTitle extends StatelessWidget {
   }
 }
 
-class _ResultTile extends StatelessWidget {
-  const _ResultTile({
-    required this.record,
-    required this.type,
-    required this.onDelete,
-  });
+/// One test: latest value and status, the change since the result before
+/// and a small chart of the last year.
+class _TrendTile extends StatelessWidget {
+  const _TrendTile({required this.trend, required this.onOpen});
 
-  final LabResultRecord record;
-  final LabTestType? type;
-  final VoidCallback onDelete;
+  final LabTrend trend;
+  final VoidCallback onOpen;
 
   @override
   Widget build(BuildContext context) {
-    final status = labTargetStatus(record, type);
-    final (String? label, Color color) = switch (status) {
-      LabTargetStatus.inRange => ('In range', const Color(0xFF2F9E5B)),
-      LabTargetStatus.high => ('High', const Color(0xFFD9534F)),
-      LabTargetStatus.low => ('Low', const Color(0xFFE08E0B)),
-      LabTargetStatus.unknown => (null, const Color(0xFF718096)),
-    };
+    final latest = trend.latest;
+    final (label, color) = labStatusLabel(trend.status);
+    final change = labChangeText(trend);
+    final count = trend.results.length;
 
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 12, 4, 12),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onOpen,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      trend.name,
+                      style: const TextStyle(
+                          fontSize: 14, fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      change ??
+                          (count == 1
+                              ? formatLabDate(latest.takenAt)
+                              : '$count results'),
+                      style: const TextStyle(
+                          fontSize: 11, color: Color(0xFF718096)),
+                    ),
+                  ],
+                ),
+              ),
+              if (trend.chartPoints.length >= 2)
+                SizedBox(
+                  width: 64,
+                  height: 30,
+                  child: LabTrendChart(trend: trend, compact: true),
+                ),
+              const SizedBox(width: 12),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text(
-                    type?.name ?? record.testType,
-                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                    '${formatNumber(latest.value)} ${latest.unit}',
+                    style: const TextStyle(
+                        fontSize: 14, fontWeight: FontWeight.w800),
                   ),
-                  const SizedBox(height: 3),
-                  Text(
-                    formatDateTime(record.takenAt),
-                    style: const TextStyle(fontSize: 11, color: Color(0xFF718096)),
-                  ),
+                  if (label != null)
+                    Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: color,
+                      ),
+                    ),
                 ],
               ),
-            ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  '${formatNumber(record.value)} ${record.unit}',
-                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
-                ),
-                if (label != null)
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: color,
-                    ),
-                  ),
-              ],
-            ),
-            IconButton(
-              tooltip: 'Delete result',
-              onPressed: onDelete,
-              icon: const Icon(Icons.delete_outline_rounded, color: Color(0xFF9AA5B1)),
-            ),
-          ],
+              const Icon(Icons.chevron_right_rounded,
+                  color: Color(0xFF9AA5B1)),
+            ],
+          ),
         ),
       ),
     );
