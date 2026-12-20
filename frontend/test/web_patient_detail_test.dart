@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gradia/data/glucose_store.dart';
+import 'package:gradia/data/lab_store.dart';
 import 'package:gradia/data/patient_detail_store.dart';
 import 'package:gradia/data/patient_summary_store.dart';
 import 'package:gradia/data/recommendation_store.dart';
@@ -53,6 +54,14 @@ class FakeDetailBackend {
       'createdAt': ago(const Duration(days: 2)), 'readAt': ago(const Duration(days: 1)),
     },
   ];
+  List<Map<String, dynamic>> labResults = [
+    {'id': 90, 'testType': 'HBA1C', 'value': 8.1, 'unit': '%', 'takenAt': ago(const Duration(days: 5))},
+    {'id': 91, 'testType': 'LDL', 'value': 88, 'unit': 'mg/dL', 'takenAt': ago(const Duration(days: 5))},
+  ];
+  List<Map<String, dynamic>> labDocuments = [
+    {'id': 95, 'fileName': 'Tahlil Aralık.pdf', 'contentType': 'application/pdf', 'sizeBytes': 2048,
+     'createdAt': ago(const Duration(days: 5))},
+  ];
   final sentNotes = <String>[];
   final paths = <String>[];
   final patches = <String, dynamic>{};
@@ -76,7 +85,20 @@ class FakeDetailBackend {
       notes = [note, ...notes];
       return _json(201, note);
     }
+    if (path == '/patients/7/lab-documents/95/file') {
+      return http.Response.bytes(utf8.encode('%PDF-1.7'), 200,
+          headers: {'content-type': 'application/pdf'});
+    }
     switch (path) {
+      case '/lab-test-types':
+        return _json(200, [
+          {'code': 'HBA1C', 'displayNameEn': 'HbA1c', 'defaultUnit': '%', 'targetMax': 7},
+          {'code': 'LDL', 'displayNameEn': 'LDL cholesterol', 'defaultUnit': 'mg/dL', 'targetMax': 100},
+        ]);
+      case '/patients/7/lab-results':
+        return _page(labResults);
+      case '/patients/7/lab-documents':
+        return _page(labDocuments);
       case '/patients/7/recommendations':
         return _page(notes);
       case '/care-team/patients':
@@ -149,14 +171,67 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  final downloads = <(String, String, int)>[];
+
   Widget detail({VoidCallback? onBack}) => PatientDetailPage(
         patientId: 7,
         name: 'Nil Su',
         store: store,
         notesStore: notesStore,
+        labStore: LabStore(api: ApiClient(httpClient: backend.client), patientId: 7),
+        labDownload: (bytes, name, type) async =>
+            downloads.add((name, type, bytes.length)),
         now: now,
         onBack: onBack ?? () {},
       );
+
+  testWidgets('without the reports permission lab results are not read',
+      (tester) async {
+    await pump(tester, detail());
+
+    expect(find.text('This patient does not share their reports and lab '
+        'results with you.'), findsOneWidget);
+    expect(backend.paths.where((p) => p.contains('lab')), isEmpty);
+  });
+
+  testWidgets('with the reports permission the doctor sees lab results and '
+      'downloads a report', (tester) async {
+    backend.member = {...backend.member, 'canViewReports': true};
+    downloads.clear();
+    await pump(tester, detail());
+
+    expect(find.text('Lab results and reports'), findsOneWidget);
+    expect(find.text('HbA1c'), findsOneWidget);
+    expect(find.text('8.1 %'), findsOneWidget);
+    expect(find.text('High'), findsOneWidget);
+    expect(find.text('LDL cholesterol'), findsOneWidget);
+    expect(find.text('In range'), findsOneWidget);
+    expect(find.text('Tahlil Aralık.pdf'), findsOneWidget);
+    // A doctor cannot delete the patient's uploads.
+    expect(find.byIcon(Icons.delete_outline_rounded), findsNothing);
+
+    await tester.tap(find.text('Download'));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+
+    expect(backend.paths, contains('GET /patients/7/lab-documents/95/file'));
+    expect(downloads, [('Tahlil Aralık.pdf', 'application/pdf', 8)]);
+  });
+
+  testWidgets('many results are folded behind "Show all"', (tester) async {
+    backend.member = {...backend.member, 'canViewReports': true};
+    backend.labResults = [
+      for (var i = 0; i < 12; i++)
+        {'id': 100 + i, 'testType': 'LDL', 'value': 90 + i, 'unit': 'mg/dL',
+         'takenAt': ago(Duration(days: 10 + i))},
+    ];
+    await pump(tester, detail());
+
+    expect(find.text('LDL cholesterol'), findsNWidgets(8));
+    await tester.tap(find.text('Show all 12 results'));
+    await tester.pumpAndSettle();
+    expect(find.text('LDL cholesterol'), findsNWidgets(12));
+  });
 
   group('GlucoseStats', () {
     GlucoseRecord r(double v) => GlucoseRecord(
