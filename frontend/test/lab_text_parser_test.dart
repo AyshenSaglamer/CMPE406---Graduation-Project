@@ -111,4 +111,41 @@ Glukoz 98 mg/dL
     expect(normaliseLabText('AÇLIK KAN ŞEKERİ'), 'aclik kan sekeri');
     expect(normaliseLabText('Trİglİserİt µIU'), 'trigliserit uiu');
   });
+
+  test('a row of a page printed in two columns gives both tests', () {
+    expect(values('Glukoz   104   mg/dL   ALT   18   U/L'),
+        {'FASTING_GLUCOSE': 104, 'ALT': 18});
+    // HbA1c's own unit is missing; the mmol/L of the next test is not its.
+    expect(values('HbA1c   5,9   Sodyum   141   mmol/L'),
+        {'HBA1C': 5.9, 'SODIUM': 141});
+  });
+
+  test("another test's value is never taken", () {
+    // Glukoz has no value here; 88 belongs to Ferritin, an unknown test.
+    expect(values('Glukoz   Ferritin   88   ng/mL'), isEmpty);
+    expect(values('İdrarda Glukoz   Negatif   Glukoz 95'), {'FASTING_GLUCOSE': 95});
+  });
+
+  test('a value cut by text recognition is left out', () {
+    // "2." was "2,1" and "4." was "4.6": reading 2 or 4 would be wrong.
+    expect(values('Triglycerides   2."   mmol/L\nPotassium   4.   mmol/L'), isEmpty);
+    expect(values('LDL   135.   mg/dL'), isEmpty);
+  });
+
+  test('units misread by text recognition', () {
+    expect(values('TSH   3,42 ulU/mL'), {'TSH': 3.42});
+    expect(values('LDL   97   mgldL'), {'LDL': 97});
+    expect(values('ALT   18   UIL\nTSH   1,87   mlU/L'), {'ALT': 18, 'TSH': 1.87});
+  });
+
+  test('test names misread by text recognition', () {
+    expect(values('Açık Kan Şekeri   98 mg/dL'), {'FASTING_GLUCOSE': 98});
+    expect(values('Hemoglobin Alc   6,1 %'), {'HBA1C': 6.1});
+  });
+
+  test('a letter O read for a zero in the sample date', () {
+    final parsed = parseLabReport('Sample collected: 1O/12/2026',
+        now: DateTime(2026, 12, 20));
+    expect(parsed.takenOn, DateTime(2026, 12, 10));
+  });
 }

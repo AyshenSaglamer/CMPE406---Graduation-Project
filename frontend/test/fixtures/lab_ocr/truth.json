@@ -1,0 +1,244 @@
+{
+ "t1_classic_table__scan.png": {
+  "FASTING_GLUCOSE": 126,
+  "HBA1C": 7.4,
+  "CREATININE": 0.92,
+  "TOTAL_CHOLESTEROL": 221,
+  "LDL": 142,
+  "HDL": 44,
+  "TRIGLYCERIDES": 176,
+  "ALT": 24,
+  "AST": 21,
+  "SODIUM": 139,
+  "POTASSIUM": 4.3
+ },
+ "t1_classic_table__photo.jpg": {
+  "FASTING_GLUCOSE": 126,
+  "HBA1C": 7.4,
+  "CREATININE": 0.92,
+  "TOTAL_CHOLESTEROL": 221,
+  "LDL": 142,
+  "HDL": 44,
+  "TRIGLYCERIDES": 176,
+  "ALT": 24,
+  "AST": 21,
+  "SODIUM": 139,
+  "POTASSIUM": 4.3
+ },
+ "t1_classic_table__lowres.jpg": {
+  "FASTING_GLUCOSE": 126,
+  "HBA1C": 7.4,
+  "CREATININE": 0.92,
+  "TOTAL_CHOLESTEROL": 221,
+  "LDL": 142,
+  "HDL": 44,
+  "TRIGLYCERIDES": 176,
+  "ALT": 24,
+  "AST": 21,
+  "SODIUM": 139,
+  "POTASSIUM": 4.3
+ },
+ "t1_classic_table__scanned.pdf": {
+  "FASTING_GLUCOSE": 126,
+  "HBA1C": 7.4,
+  "CREATININE": 0.92,
+  "TOTAL_CHOLESTEROL": 221,
+  "LDL": 142,
+  "HDL": 44,
+  "TRIGLYCERIDES": 176,
+  "ALT": 24,
+  "AST": 21,
+  "SODIUM": 139,
+  "POTASSIUM": 4.3
+ },
+ "t2_dotted_leaders__scan.png": {
+  "FASTING_GLUCOSE": 98,
+  "HBA1C": 6.1,
+  "CREATININE": 1.08,
+  "EGFR": 78,
+  "VITAMIN_B12": 245,
+  "TSH": 3.42,
+  "HEMOGLOBIN": 13.8
+ },
+ "t2_dotted_leaders__photo.jpg": {
+  "FASTING_GLUCOSE": 98,
+  "HBA1C": 6.1,
+  "CREATININE": 1.08,
+  "EGFR": 78,
+  "VITAMIN_B12": 245,
+  "TSH": 3.42,
+  "HEMOGLOBIN": 13.8
+ },
+ "t2_dotted_leaders__lowres.jpg": {
+  "FASTING_GLUCOSE": 98,
+  "HBA1C": 6.1,
+  "CREATININE": 1.08,
+  "EGFR": 78,
+  "VITAMIN_B12": 245,
+  "TSH": 3.42,
+  "HEMOGLOBIN": 13.8
+ },
+ "t3_range_first__scan.png": {
+  "FASTING_GLUCOSE": 143,
+  "HBA1C": 8.2,
+  "LDL": 118,
+  "HDL": 39,
+  "TRIGLYCERIDES": 212,
+  "C_PEPTIDE": 0.6,
+  "GAD_ANTIBODY": 38
+ },
+ "t3_range_first__photo.jpg": {
+  "FASTING_GLUCOSE": 143,
+  "HBA1C": 8.2,
+  "LDL": 118,
+  "HDL": 39,
+  "TRIGLYCERIDES": 212,
+  "C_PEPTIDE": 0.6,
+  "GAD_ANTIBODY": 38
+ },
+ "t3_range_first__lowres.jpg": {
+  "FASTING_GLUCOSE": 143,
+  "HBA1C": 8.2,
+  "LDL": 118,
+  "HDL": 39,
+  "TRIGLYCERIDES": 212,
+  "C_PEPTIDE": 0.6,
+  "GAD_ANTIBODY": 38
+ },
+ "t4_english_si__scan.png": {
+  "FASTING_GLUCOSE": 124,
+  "HBA1C": 7.5,
+  "TOTAL_CHOLESTEROL": 217,
+  "LDL": 131,
+  "HDL": 43,
+  "TRIGLYCERIDES": 186,
+  "CREATININE": 1.0,
+  "POTASSIUM": 4.6
+ },
+ "t4_english_si__photo.jpg": {
+  "FASTING_GLUCOSE": 124,
+  "HBA1C": 7.5,
+  "TOTAL_CHOLESTEROL": 217,
+  "LDL": 131,
+  "HDL": 43,
+  "TRIGLYCERIDES": 186,
+  "CREATININE": 1.0,
+  "POTASSIUM": 4.6
+ },
+ "t4_english_si__lowres.jpg": {
+  "FASTING_GLUCOSE": 124,
+  "HBA1C": 7.5,
+  "TOTAL_CHOLESTEROL": 217,
+  "LDL": 131,
+  "HDL": 43,
+  "TRIGLYCERIDES": 186,
+  "CREATININE": 1.0,
+  "POTASSIUM": 4.6
+ },
+ "t4_english_si__scanned.pdf": {
+  "FASTING_GLUCOSE": 124,
+  "HBA1C": 7.5,
+  "TOTAL_CHOLESTEROL": 217,
+  "LDL": 131,
+  "HDL": 43,
+  "TRIGLYCERIDES": 186,
+  "CREATININE": 1.0,
+  "POTASSIUM": 4.6
+ },
+ "t5_two_columns__scan.png": {
+  "FASTING_GLUCOSE": 104,
+  "HBA1C": 5.9,
+  "CREATININE": 0.78,
+  "LDL": 97,
+  "HDL": 61,
+  "ALT": 18,
+  "AST": 23,
+  "TSH": 1.87,
+  "SODIUM": 141,
+  "POTASSIUM": 4.1
+ },
+ "t5_two_columns__photo.jpg": {
+  "FASTING_GLUCOSE": 104,
+  "HBA1C": 5.9,
+  "CREATININE": 0.78,
+  "LDL": 97,
+  "HDL": 61,
+  "ALT": 18,
+  "AST": 23,
+  "TSH": 1.87,
+  "SODIUM": 141,
+  "POTASSIUM": 4.1
+ },
+ "t5_two_columns__lowres.jpg": {
+  "FASTING_GLUCOSE": 104,
+  "HBA1C": 5.9,
+  "CREATININE": 0.78,
+  "LDL": 97,
+  "HDL": 61,
+  "ALT": 18,
+  "AST": 23,
+  "TSH": 1.87,
+  "SODIUM": 141,
+  "POTASSIUM": 4.1
+ },
+ "t6_kidney_panel__scan.png": {
+  "UACR": 42,
+  "CREATININE": 1.21,
+  "EGFR": 64,
+  "BLOOD_KETONE": 0.4,
+  "SODIUM": 137,
+  "POTASSIUM": 5.2
+ },
+ "t6_kidney_panel__photo.jpg": {
+  "UACR": 42,
+  "CREATININE": 1.21,
+  "EGFR": 64,
+  "BLOOD_KETONE": 0.4,
+  "SODIUM": 137,
+  "POTASSIUM": 5.2
+ },
+ "t6_kidney_panel__lowres.jpg": {
+  "UACR": 42,
+  "CREATININE": 1.21,
+  "EGFR": 64,
+  "BLOOD_KETONE": 0.4,
+  "SODIUM": 137,
+  "POTASSIUM": 5.2
+ },
+ "t7_flags__scan.png": {
+  "FASTING_GLUCOSE": 131,
+  "HBA1C": 7.9,
+  "POSTPRANDIAL_GLUCOSE_2H": 212,
+  "TOTAL_CHOLESTEROL": 189,
+  "LDL": 126,
+  "TRIGLYCERIDES": 155
+ },
+ "t7_flags__photo.jpg": {
+  "FASTING_GLUCOSE": 131,
+  "HBA1C": 7.9,
+  "POSTPRANDIAL_GLUCOSE_2H": 212,
+  "TOTAL_CHOLESTEROL": 189,
+  "LDL": 126,
+  "TRIGLYCERIDES": 155
+ },
+ "t7_flags__lowres.jpg": {
+  "FASTING_GLUCOSE": 131,
+  "HBA1C": 7.9,
+  "POSTPRANDIAL_GLUCOSE_2H": 212,
+  "TOTAL_CHOLESTEROL": 189,
+  "LDL": 126,
+  "TRIGLYCERIDES": 155
+ },
+ "t8_cbc_noise__scan.png": {
+  "HEMOGLOBIN": 14.1,
+  "FASTING_GLUCOSE": 91
+ },
+ "t8_cbc_noise__photo.jpg": {
+  "HEMOGLOBIN": 14.1,
+  "FASTING_GLUCOSE": 91
+ },
+ "t8_cbc_noise__lowres.jpg": {
+  "HEMOGLOBIN": 14.1,
+  "FASTING_GLUCOSE": 91
+ }
+}
