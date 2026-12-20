@@ -4,9 +4,8 @@ import 'dart:ui' show Rect;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
-import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
-import 'package:pdfrx/pdfrx.dart';
+import 'package:printing/printing.dart';
 
 /// A lab report file the patient chose: its bytes and name.
 class PickedLabFile {
@@ -63,13 +62,11 @@ abstract class LabDocumentReader {
 }
 
 /// Photos: Google ML Kit text recognition (Latin script, on device).
-/// PDFs: the PDF's own text (pdfium); a scanned PDF without text has its
-/// first pages drawn as pictures and read like photos.
+/// PDFs: the first pages are drawn as pictures (printing) and read like
+/// photos, so a scanned PDF without text works too.
 class DeviceLabDocumentReader implements LabDocumentReader {
   /// Pages read from a PDF; lab reports are short.
   static const int maxPdfPages = 5;
-
-  static bool _pdfrxReady = false;
 
   @override
   Future<String> read(PickedLabFile file) async {
@@ -101,51 +98,15 @@ class DeviceLabDocumentReader implements LabDocumentReader {
   }
 
   Future<String> _readPdf(Uint8List bytes) async {
-    if (!_pdfrxReady) {
-      await pdfrxFlutterInitialize();
-      _pdfrxReady = true;
+    final text = StringBuffer();
+    var pages = 0;
+    await for (final page in Printing.raster(bytes, dpi: 200)) {
+      text.writeln(await _readPhoto(await page.toPng(), 'page.png'));
+      if (++pages == maxPdfPages) {
+        break;
+      }
     }
-    final document = await PdfDocument.openData(bytes, sourceName: 'lab-report');
-    try {
-      final pages = document.pages.take(maxPdfPages).toList();
-      final text = StringBuffer();
-      for (final page in pages) {
-        final pageText = await page.loadStructuredText();
-        text.writeln(pageText.fullText);
-      }
-      if (text.toString().trim().length >= 20) {
-        return text.toString();
-      }
-
-      // A scanned PDF: read the pictures of its pages.
-      final scanned = StringBuffer();
-      for (final page in pages) {
-        final scale = 2400 / (page.width > page.height ? page.width : page.height);
-        final image = await page.render(
-          fullWidth: page.width * scale,
-          fullHeight: page.height * scale,
-          backgroundColor: 0xFFFFFFFF,
-        );
-        if (image == null) {
-          continue;
-        }
-        try {
-          final picture = img.Image.fromBytes(
-            width: image.width,
-            height: image.height,
-            bytes: image.pixels.buffer,
-            numChannels: 4,
-            order: img.ChannelOrder.bgra,
-          );
-          scanned.writeln(await _readPhoto(img.encodePng(picture), 'page.png'));
-        } finally {
-          image.dispose();
-        }
-      }
-      return scanned.toString();
-    } finally {
-      await document.dispose();
-    }
+    return text.toString();
   }
 }
 
