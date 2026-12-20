@@ -14,7 +14,7 @@ import '../services/auth_service.dart';
 import '../utils/form_helpers.dart';
 import '../utils/greeting.dart';
 import 'activity_entry_screen.dart';
-import 'ai_assistant_screen.dart';
+import 'activity_history_screen.dart';
 import 'care_team_screen.dart';
 import 'csv_import_screen.dart';
 import 'doctor_notes_screen.dart';
@@ -585,6 +585,8 @@ class _HomeTab extends StatelessWidget {
           const _FoodMemoryCard(),
           // ----------------------------
           // HEALTH METRICS
+          // A card sums up one kind of record; tapping it opens that kind's
+          // history. New records are added from Quick Actions or the Add tab.
           // ----------------------------
           ListenableBuilder(
             listenable: Listenable.merge([
@@ -643,7 +645,7 @@ class _HomeTab extends StatelessWidget {
                               ? const Color(0xFF9AA8B7)
                               : glucoseReadingStatusColor(glucoseStatus),
                           onTap: () {
-                            _open(context, const GlucoseEntryScreen());
+                            _open(context, const GlucoseChartScreen());
                           },
                         ),
                       ),
@@ -681,7 +683,7 @@ class _HomeTab extends StatelessWidget {
                               : '${formatNumber(carbsToday)} g carbs',
                           footerColor: const Color(0xFFF0A126),
                           onTap: () {
-                            _open(context, const MealEntryScreen());
+                            _open(context, const FoodMemoryScreen());
                           },
                         ),
                       ),
@@ -697,7 +699,7 @@ class _HomeTab extends StatelessWidget {
                           footer: 'Today',
                           footerColor: const Color(0xFF35B779),
                           onTap: () {
-                            _open(context, const ActivityEntryScreen());
+                            _open(context, const ActivityHistoryScreen());
                           },
                         ),
                       ),
@@ -780,26 +782,14 @@ class _HomeTab extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 22),
-          _buildAssistantCard(context),
-          const SizedBox(height: 22),
           // ----------------------------
           // RECENT ACTIVITY
+          // The latest record of each kind (glucose, insulin, meal,
+          // activity); a row opens the history of its kind, like the cards.
           // ----------------------------
-          Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  'Recent Activity',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
-                ),
-              ),
-              TextButton(
-                onPressed: () {
-                  _open(context, const GlucoseChartScreen());
-                },
-                child: const Text('View all'),
-              ),
-            ],
+          const Text(
+            'Recent Activity',
+            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 8),
           ListenableBuilder(
@@ -823,6 +813,9 @@ class _HomeTab extends StatelessWidget {
                     subtitle:
                         '${glucose.measurementTime} \u2022 ${formatRelativeDay(glucose.dateTime)}',
                     value: '${formatNumber(glucose.value)} mg/dL',
+                    onTap: () {
+                      _open(context, const GlucoseChartScreen());
+                    },
                   ),
                 );
               }
@@ -856,6 +849,9 @@ class _HomeTab extends StatelessWidget {
                     value: meal.carbsG == null
                         ? '\u2014'
                         : '${formatNumber(meal.carbsG!)} g',
+                    onTap: () {
+                      _open(context, const FoodMemoryScreen());
+                    },
                   ),
                 );
               }
@@ -867,11 +863,14 @@ class _HomeTab extends StatelessWidget {
                     icon: Icons.directions_run_rounded,
                     iconBackground: const Color(0xFFEAF8EE),
                     iconColor: const Color(0xFF35B779),
-                    title: activity.activityType,
+                    title: activityLabel(activity.activityType),
                     subtitle: formatRelativeDay(activity.startedAt),
                     value: activity.durationMinutes == null
                         ? '\u2014'
                         : '${formatNumber(activity.durationMinutes!)} min',
+                    onTap: () {
+                      _open(context, const ActivityHistoryScreen());
+                    },
                   ),
                 );
               }
@@ -964,75 +963,6 @@ class _HomeTab extends StatelessWidget {
     );
   }
 
-  Widget _buildAssistantCard(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFFFFE9FA), Color(0xFFF6EFFF)],
-        ),
-        borderRadius: BorderRadius.circular(24),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 58,
-            height: 58,
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.75),
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: const Icon(
-              Icons.smart_toy_rounded,
-              size: 30,
-              color: Color(0xFF8B62D6),
-            ),
-          ),
-          const SizedBox(width: 14),
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Need a little help?',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-                ),
-                SizedBox(height: 4),
-                Text(
-                  'Talk to your DiaMate Assistant.',
-                  style: TextStyle(fontSize: 12, color: Color(0xFF786B84)),
-                ),
-              ],
-            ),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const AiAssistantScreen()),
-              );
-            },
-            style: ElevatedButton.styleFrom(
-              minimumSize: const Size(88, 42),
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              backgroundColor: const Color(0xFF20202B),
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-            ),
-            child: const Text(
-              'Open',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 /// The patient's next reminder (rest of today, else the coming days), read
