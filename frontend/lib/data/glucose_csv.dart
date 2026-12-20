@@ -320,6 +320,10 @@ class CsvGlucoseRow {
 
   bool get isValid => problem == null;
 
+  /// Same reading, same id: see [GlucoseCsv.clientUuidFor]. Only for a
+  /// valid row.
+  String get clientUuid => GlucoseCsv.clientUuidFor(measuredAt!, value!);
+
   /// Body for POST .../glucose-logs (GlucoseLogRequest).
   Map<String, dynamic> requestBody() => {
         'glucoseValue': value,
@@ -328,6 +332,6 @@ class CsvGlucoseRow {
         if (notes.isNotEmpty)
           'notes': notes.length > 1000 ? notes.substring(0, 1000) : notes,
         'source': 'MANUAL',
-        'clientUuid': GlucoseCsv.clientUuidFor(measuredAt!, value!),
+        'clientUuid': clientUuid,
       };
 }
