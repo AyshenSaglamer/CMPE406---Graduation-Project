@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../data/activity_store.dart';
 import '../data/alert_store.dart';
 import '../data/glucose_store.dart';
+import '../data/glucose_targets.dart';
 import '../data/insulin_store.dart';
 import '../data/meal_store.dart';
 import '../data/offline_queue.dart';
@@ -50,6 +51,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
     super.initState();
     _loadRecords();
     _sendOfflineLogs();
+    final id = authService.currentUser?.id;
+    if (id != null) {
+      glucoseTargets.load(id);
+    }
   }
 
   /// Logs saved on the phone while offline (maybe in an earlier session)
@@ -584,12 +589,16 @@ class _HomeTab extends StatelessWidget {
           ListenableBuilder(
             listenable: Listenable.merge([
               glucoseStore,
+              glucoseTargets,
               insulinStore,
               mealStore,
               activityStore,
             ]),
             builder: (context, child) {
               final latestGlucose = glucoseStore.latest;
+              final glucoseStatus = latestGlucose == null
+                  ? null
+                  : glucoseTargets.statusOf(latestGlucose.value);
 
               final insulinToday = insulinStore.today.fold<double>(
                 0,
@@ -620,11 +629,19 @@ class _HomeTab extends StatelessWidget {
                           value: latestGlucose == null
                               ? '\u2014'
                               : formatNumber(latestGlucose.value),
+                          valueColor: glucoseStatus == null ||
+                                  glucoseStatus == GlucoseReadingStatus.inRange
+                              ? null
+                              : glucoseReadingStatusColor(glucoseStatus),
                           unit: 'mg/dL',
-                          footer: latestGlucose == null
+                          // Low / high at a glance: the number alone (55 or
+                          // 158) does not say whether to act.
+                          footer: glucoseStatus == null
                               ? 'No reading'
-                              : 'Latest reading',
-                          footerColor: const Color(0xFFE95D76),
+                              : '${glucoseStatusLabel(glucoseStatus)} \u00b7 latest',
+                          footerColor: glucoseStatus == null
+                              ? const Color(0xFF9AA8B7)
+                              : glucoseReadingStatusColor(glucoseStatus),
                           onTap: () {
                             _open(context, const GlucoseEntryScreen());
                           },
@@ -1143,6 +1160,9 @@ class _DashboardMetricCard extends StatelessWidget {
   final Color iconColor;
   final String title;
   final String value;
+
+  /// Colour of [value]; null = the normal text colour.
+  final Color? valueColor;
   final String unit;
   final String footer;
   final Color footerColor;
@@ -1153,6 +1173,7 @@ class _DashboardMetricCard extends StatelessWidget {
     required this.iconColor,
     required this.title,
     required this.value,
+    this.valueColor,
     required this.unit,
     required this.footer,
     required this.footerColor,
@@ -1189,9 +1210,10 @@ class _DashboardMetricCard extends StatelessWidget {
                 children: [
                   Text(
                     value,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 23,
                       fontWeight: FontWeight.w800,
+                      color: valueColor,
                     ),
                   ),
                   const SizedBox(width: 4),

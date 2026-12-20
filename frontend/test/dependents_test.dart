@@ -486,6 +486,10 @@ void main() {
       expect(find.text('For Deniz Kaya'), findsOneWidget);
 
       await tester.enterText(find.byType(TextField).first, '132');
+      await tester.tap(find.byKey(const Key('glucoseContext')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Before meal').last);
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Save Measurement'));
       await settle(tester);
 
@@ -549,6 +553,10 @@ void main() {
       await tester.tap(find.text('Glucose'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).first, '132');
+      await tester.tap(find.byKey(const Key('glucoseContext')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Before meal').last);
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Save Measurement'));
       await settle(tester);
 
