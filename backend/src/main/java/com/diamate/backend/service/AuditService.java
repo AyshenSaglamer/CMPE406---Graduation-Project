@@ -47,6 +47,8 @@ public class AuditService {
     static final String LOGOUT = "LOGOUT";
     static final String REFRESH_TOKEN_REUSED = "REFRESH_TOKEN_REUSED";
     static final String PASSWORD_CHANGED = "PASSWORD_CHANGED";
+    static final String PASSWORD_RESET_REQUESTED = "PASSWORD_RESET_REQUESTED";
+    static final String PASSWORD_RESET = "PASSWORD_RESET";
 
     /** Longest request path stored for ACCESS_DENIED; a path is short in practice, an attacker's may not be. */
     static final int PATH_MAX_LENGTH = 200;
@@ -111,6 +113,18 @@ public class AuditService {
     @Transactional
     public void passwordChanged(long userId, boolean success) {
         write(userId, null, PASSWORD_CHANGED, "USER", String.valueOf(userId), success, null);
+    }
+
+    /** A password reset code was made for this account and emailed. */
+    @Transactional
+    public void passwordResetRequested(long userId) {
+        write(userId, null, PASSWORD_RESET_REQUESTED, "USER", String.valueOf(userId), true, null);
+    }
+
+    /** A forgotten password was replaced with an emailed code; success = false: the code was wrong. */
+    @Transactional
+    public void passwordReset(long userId, boolean success) {
+        write(userId, null, PASSWORD_RESET, "USER", String.valueOf(userId), success, null);
     }
 
     /**

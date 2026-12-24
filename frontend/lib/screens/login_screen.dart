@@ -3,6 +3,7 @@ import '../models/user_role.dart';
 import '../navigation/session_navigation.dart';
 import '../services/api_exception.dart';
 import '../services/auth_service.dart';
+import 'forgot_password_screen.dart';
 import 'register_screen.dart';
 class LoginScreen extends StatefulWidget {
   final UserRole role;
@@ -72,6 +73,28 @@ class _LoginScreenState extends State<LoginScreen> {
         setState(() => isLoading = false);
       }
     }
+  }
+  // --------------------------------------------------------
+  // FORGOT PASSWORD
+  // --------------------------------------------------------
+  Future<void> forgotPassword() async {
+    final email = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ForgotPasswordScreen(
+          email: emailController.text.trim(),
+        ),
+      ),
+    );
+    // The email comes back only when the password was changed.
+    if (email == null || !mounted) return;
+    emailController.text = email;
+    passwordController.clear();
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Password changed. Log in with your new password.'),
+      ),
+    );
   }
   // --------------------------------------------------------
   // DISPOSE
@@ -327,7 +350,15 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 10),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: isLoading ? null : forgotPassword,
+                        child: const Text('Forgot password?'),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
                     // -----------------------------------------------
                     // LOGIN BUTTON
                     // -----------------------------------------------

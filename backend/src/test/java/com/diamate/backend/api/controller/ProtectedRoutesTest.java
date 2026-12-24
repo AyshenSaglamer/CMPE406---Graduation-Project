@@ -48,6 +48,7 @@ import com.diamate.backend.service.LabDocumentService;
 import com.diamate.backend.service.LabResultService;
 import com.diamate.backend.service.LabTestTypeService;
 import com.diamate.backend.service.MealLogService;
+import com.diamate.backend.service.PasswordResetService;
 import com.diamate.backend.service.PatientService;
 import com.diamate.backend.service.RecommendationService;
 import com.diamate.backend.service.ReminderService;
@@ -71,11 +72,13 @@ class ProtectedRoutesTest {
             "POST /api/v1/auth/register",
             "POST /api/v1/auth/login",
             "POST /api/v1/auth/refresh",
+            "POST /api/v1/auth/password/forgot",
+            "POST /api/v1/auth/password/reset",
             "GET /api/v1/health");
 
-    // 118 controller endpoints (/actuator/health is not a controller, so it is not counted). When this changes, update the
+    // 120 controller endpoints (/actuator/health is not a controller, so it is not counted). When this changes, update the
     // endpoint inventory in docs/BACKEND_REVIEW.md, the README and AuthorizationMatrixTest.
-    private static final int ENDPOINT_COUNT = 118;
+    private static final int ENDPOINT_COUNT = 120;
 
     @Autowired
     private MockMvc mockMvc;
@@ -86,6 +89,9 @@ class ProtectedRoutesTest {
 
     @MockitoBean
     private AuthService authService;
+
+    @MockitoBean
+    private PasswordResetService passwordResetService;
 
     @MockitoBean
     private UserService userService;

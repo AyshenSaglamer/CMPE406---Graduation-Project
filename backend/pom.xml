@@ -65,6 +65,12 @@
             <artifactId>spring-boot-starter-validation</artifactId>
         </dependency>
 
+        <!-- Sends the password reset code by email (SMTP, MAIL_HOST) -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-mail</artifactId>
+        </dependency>
+
         <!-- Spring Security + JWT support (issuing and validating tokens with Nimbus JOSE) -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

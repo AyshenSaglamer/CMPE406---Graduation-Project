@@ -105,10 +105,10 @@ server {
         return 503 '{"type":"about:blank","title":"Service Unavailable","status":503,"detail":"The DiaMate service is currently unavailable"}';
     }
 
-    # POST /api/v1/auth/login and /register, rate limited per IP. /auth/refresh and /auth/logout are not: the app
+    # POST /api/v1/auth/login, /register and /password/forgot|reset, rate limited per IP. /auth/refresh and /auth/logout are not: the app
     # refreshes its short-lived token on its own, and users behind one NAT (a school network) must not use up each
     # other's login quota with it. A refresh token is 256 random bits, so it cannot be guessed.
-    location ~ ^/api/v1/auth/(login|register)$ {
+    location ~ ^/api/v1/auth/(login|register|password/forgot|password/reset)$ {
         limit_req zone=diamate_auth burst=${AUTH_RATE_BURST} nodelay;
         proxy_pass $backend_upstream;
     }

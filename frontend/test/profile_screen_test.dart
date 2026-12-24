@@ -3,9 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gradia/models/user_role.dart';
 import 'package:gradia/screens/caregiver_dashboard_screen.dart';
-import 'package:gradia/screens/login_screen.dart';
 import 'package:gradia/screens/profile_screen.dart';
 import 'package:gradia/services/api_client.dart';
 import 'package:gradia/services/auth_service.dart';
@@ -147,12 +145,4 @@ void main() {
     expect(find.byType(ProfileScreen), findsOneWidget);
   });
 
-  testWidgets('the login screen has no dead "Forgot password?" button',
-      (tester) async {
-    await tester.pumpWidget(
-      const MaterialApp(home: LoginScreen(role: UserRole.patient)),
-    );
-    expect(find.text('Forgot password?'), findsNothing);
-    expect(find.text('Log In'), findsOneWidget);
-  });
 }
