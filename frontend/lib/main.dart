@@ -7,6 +7,7 @@ import 'data/meal_store.dart';
 import 'data/offline_queue.dart';
 import 'models/app_user.dart';
 import 'models/user_role.dart';
+import 'navigation/meal_photo_recovery.dart';
 import 'navigation/session_navigation.dart';
 import 'screens/role_selection_screen.dart';
 import 'services/api_client.dart';
@@ -56,6 +57,15 @@ Future<void> main() async {
       initialUser: user,
     ),
   );
+
+  if (user != null) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final navigator = navigatorKey.currentState;
+      if (navigator != null) {
+        recoverMealPhoto(navigator, userId: user.id);
+      }
+    });
+  }
 }
 
 class DiaMateApp extends StatelessWidget {

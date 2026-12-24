@@ -34,10 +34,10 @@ Future<PickedPhoto?> pickMealPhoto(ImageSource source) async {
     imageQuality: 85,
   );
 
-  if (file == null) {
-    return null;
-  }
+  return file == null ? null : toPickedPhoto(file);
+}
 
+Future<PickedPhoto> toPickedPhoto(XFile file) async {
   final name = file.name.toLowerCase();
   final extension = name.endsWith('.png')
       ? '.png'
@@ -168,7 +168,25 @@ class _PlateChoice {
 /// meal type, time and carbs are checked and the meal is saved. Nothing is
 /// saved here.
 class FoodCameraScreen extends StatefulWidget {
-  const FoodCameraScreen({super.key, this.picker, this.recognizer});
+  const FoodCameraScreen({
+    super.key,
+    this.picker,
+    this.recognizer,
+    this.initialPhoto,
+    this.initialFoods = const [],
+    this.beforePick,
+    this.afterPick,
+  });
+
+  /// A photo that was already taken, recognised at once (the app was closed
+  /// while the camera was open), and the foods typed before it.
+  final PickedPhoto? initialPhoto;
+  final List<String> initialFoods;
+
+  /// Called with the typed foods before the camera or gallery opens, and
+  /// after it has answered.
+  final Future<void> Function(List<String> typedFoods)? beforePick;
+  final Future<void> Function()? afterPick;
 
   /// Defaults to [defaultMealPhotoPicker]; tests pass a fake.
   final PhotoPicker? picker;
@@ -207,13 +225,23 @@ class _FoodCameraScreenState extends State<FoodCameraScreen> {
   FoodRecognition? recognition;
 
   /// Foods typed by hand, kept in the order added.
-  final List<String> manual = [];
+  late final List<String> manual = [...widget.initialFoods];
 
   /// Why there are no detections: not connected yet, an error, or null.
   String? notice;
   bool noticeIsError = false;
 
   final _manualController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialPhoto != null) {
+      photo = widget.initialPhoto;
+      stage = _Stage.analysing;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _analyse());
+    }
+  }
 
   @override
   void dispose() {
@@ -223,6 +251,8 @@ class _FoodCameraScreenState extends State<FoodCameraScreen> {
 
   Future<void> _pick(ImageSource source) async {
     PickedPhoto? picked;
+
+    await widget.beforePick?.call(List.of(manual));
 
     try {
       picked = await (widget.picker ?? defaultMealPhotoPicker)(source);
@@ -234,6 +264,8 @@ class _FoodCameraScreenState extends State<FoodCameraScreen> {
             : 'The photo could not be opened.',
       );
       return;
+    } finally {
+      await widget.afterPick?.call();
     }
 
     if (picked == null || !mounted) {

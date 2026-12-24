@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../data/food_recognition.dart';
 import '../data/log_store.dart';
+import '../data/meal_draft.dart';
 import '../data/meal_store.dart';
 import '../data/offline_queue.dart';
 import '../services/api_exception.dart';
+import '../services/auth_service.dart';
 import '../utils/api_enums.dart';
 import '../utils/client_uuid.dart';
 import '../utils/form_helpers.dart';
@@ -20,7 +22,14 @@ class MealEntryScreen extends StatefulWidget {
     this.store,
     this.patientId,
     this.patientName,
+    this.draft,
+    this.recoveredPhoto,
   });
+
+  /// The form as it was when Android closed the app behind the camera, and
+  /// the photo taken then (null: the camera was cancelled).
+  final MealDraft? draft;
+  final PickedPhoto? recoveredPhoto;
 
   /// A family member the logged-in caregiver manages; null = the logged-in
   /// patient.
@@ -66,13 +75,75 @@ class _MealEntryScreenState extends State<MealEntryScreen> {
   double? proteinEstimate;
   double? fatEstimate;
 
-  Future<void> _addFromPhoto() async {
+  @override
+  void initState() {
+    super.initState();
+    final draft = widget.draft;
+    if (draft == null) {
+      return;
+    }
+    mealDescriptionController.text = draft.description;
+    carbsController.text = draft.carbs;
+    carbsEstimated = draft.carbsEstimated;
+    kcalEstimate = draft.kcalEstimate;
+    proteinEstimate = draft.proteinEstimate;
+    fatEstimate = draft.fatEstimate;
+    fromPhoto = draft.fromPhoto;
+    aiConfidence = draft.aiConfidence;
+    aiFeedback.addAll(draft.aiFeedback);
+    selectedMealType = draft.mealType;
+    eatenAt = draft.eatenAt;
+    // A type that does not match the time was picked by the user: keep it.
+    mealTypePicked = draft.mealType != mealTypeForTime(draft.eatenAt);
+
+    final photo = widget.recoveredPhoto;
+    if (photo != null) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _addFromPhoto(photo: photo, typedFoods: draft.typedFoods),
+      );
+    }
+  }
+
+  /// Saved while the camera is open, in case Android closes the app.
+  Future<void> _saveDraft(List<String> typedFoods) async {
+    final userId = authService.currentUser?.id;
+    if (userId == null) {
+      return;
+    }
+    await MealDraftStorage.save(MealDraft(
+      userId: userId,
+      savedAt: DateTime.now(),
+      patientId: widget.patientId,
+      patientName: widget.patientName,
+      mealType: selectedMealType,
+      eatenAt: eatenAt,
+      description: mealDescriptionController.text,
+      carbs: carbsController.text,
+      carbsEstimated: carbsEstimated,
+      kcalEstimate: kcalEstimate,
+      proteinEstimate: proteinEstimate,
+      fatEstimate: fatEstimate,
+      fromPhoto: fromPhoto,
+      aiConfidence: aiConfidence,
+      aiFeedback: aiFeedback,
+      typedFoods: typedFoods,
+    ));
+  }
+
+  Future<void> _addFromPhoto({
+    PickedPhoto? photo,
+    List<String> typedFoods = const [],
+  }) async {
     final result = await Navigator.push<FoodPhotoResult>(
       context,
       MaterialPageRoute(
         builder: (_) => FoodCameraScreen(
           picker: widget.photoPicker,
           recognizer: widget.recognizer,
+          initialPhoto: photo,
+          initialFoods: typedFoods,
+          beforePick: _saveDraft,
+          afterPick: MealDraftStorage.clear,
         ),
       ),
     );
