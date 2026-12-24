@@ -107,9 +107,17 @@ class FoodPhotoResult {
     return double.parse(lowest.toStringAsFixed(3));
   }
 
-  /// Rough carbs of the confirmed foods and portions. Null when there is none
-  /// or one of them has no estimate: a part of the meal is never counted as
-  /// 0 g, the patient types the carbs instead.
+  /// Some foods were typed by hand: nothing is known about their amount.
+  bool get hasTypedFoods {
+    final recognised = {
+      for (final f in confirmedFoods) f.prediction.displayName.toLowerCase(),
+    };
+    return foods.any((name) => !recognised.contains(name.toLowerCase()));
+  }
+
+  /// Rough carbs of the confirmed foods and portions. Null when there is none,
+  /// one of them has no estimate or a food was typed by hand: a part of the
+  /// meal is never counted as 0 g, the patient types the carbs instead.
   double? get carbsEstimate => _sum((f) => f.carbsG);
 
   /// Rough kcal, protein and fat of the confirmed foods and portions, saved
@@ -120,9 +128,12 @@ class FoodPhotoResult {
   double? get fatEstimate => _sum((f) => f.fatG);
 
   /// Sum of [value] over the confirmed foods, 1 decimal (what the meal log
-  /// accepts); null when there is none or one of them is unknown.
+  /// accepts); null when there is none, one of them is unknown or a food was
+  /// typed by hand.
   double? _sum(double? Function(ConfirmedFood food) value) {
-    if (confirmedFoods.isEmpty || confirmedFoods.any((f) => value(f) == null)) {
+    if (confirmedFoods.isEmpty ||
+        hasTypedFoods ||
+        confirmedFoods.any((f) => value(f) == null)) {
       return null;
     }
     final sum =
