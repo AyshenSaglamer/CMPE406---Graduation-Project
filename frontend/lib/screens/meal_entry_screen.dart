@@ -83,7 +83,10 @@ class _MealEntryScreenState extends State<MealEntryScreen> {
 
     final current = mealDescriptionController.text.trim();
     final estimate = result.carbsEstimate;
-    final fillCarbs = estimate != null && carbsController.text.trim().isEmpty;
+    final carbsTyped = carbsController.text.trim().isNotEmpty && !carbsEstimated;
+    // The estimate is only for this photo: with other foods already in the
+    // meal it is not the total, so the patient enters the carbs.
+    final fillCarbs = estimate != null && current.isEmpty && !carbsTyped;
 
     _changed(() {
       mealDescriptionController.text =
@@ -108,11 +111,12 @@ class _MealEntryScreenState extends State<MealEntryScreen> {
         proteinEstimate = result.proteinEstimate;
         fatEstimate = result.fatEstimate;
       } else {
-        // The carbs were typed or came from an earlier photo: these values
-        // would no longer match the whole meal.
-        kcalEstimate = null;
-        proteinEstimate = null;
-        fatEstimate = null;
+        // An earlier photo's estimate no longer covers the whole meal. Carbs
+        // the patient typed are kept.
+        if (carbsEstimated) {
+          carbsController.clear();
+        }
+        _dropEstimates();
       }
     });
 
@@ -120,7 +124,11 @@ class _MealEntryScreenState extends State<MealEntryScreen> {
       fillCarbs
           ? 'Foods added with a rough carb estimate. Check the amount, meal '
               'type and time, then save.'
-          : 'Foods added. Check the meal type, time and carbs, then save.',
+          : carbsTyped
+              ? 'Foods added. Check that the carbs are for the whole meal, '
+                  'then save.'
+              : 'Foods added. Enter the carbs for the whole meal, check the '
+                  'meal type and time, then save.',
     );
   }
 

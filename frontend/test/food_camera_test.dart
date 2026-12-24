@@ -606,6 +606,98 @@ void main() {
       expect(saved.containsKey('fatG'), isFalse);
     });
 
+    /// Takes one more photo from the meal form and uses the suggested food.
+    Future<void> addPhoto(WidgetTester tester) async {
+      await tester.tap(find.text('Take a photo of your meal'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Take a photo'));
+      await settle(tester);
+      await tester.tap(find.text('Use 1 food'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a second photo empties the first photo\'s carb estimate',
+        (tester) async {
+      pizzaPortionsWithMacros();
+      await openPhoto(tester);
+      await tester.tap(find.text('Take a photo'));
+      await settle(tester);
+      await tester.tap(find.text('Use 1 food'));
+      await tester.pumpAndSettle();
+      expect(field(tester, 1).text, '49.5');
+
+      await addPhoto(tester);
+
+      expect(field(tester, 0).text, 'Pizza, Pizza');
+      // 49.5 g was only the first photo: the patient enters the total.
+      expect(field(tester, 1).text, isEmpty);
+      expect(find.text('Rough estimate from the photo: check it'),
+          findsNothing);
+      expect(find.textContaining('Also about'), findsNothing);
+
+      await tester.tap(find.text('Save Meal Record'));
+      await settle(tester);
+
+      final saved = backend.savedMeals.single;
+      expect(saved['source'], 'AI_PHOTO');
+      expect(saved.containsKey('carbsG'), isFalse);
+      expect(saved.containsKey('caloriesKcal'), isFalse);
+      expect(saved['aiFeedback'], hasLength(2));
+    });
+
+    testWidgets('a photo added to foods with unknown carbs fills no carbs',
+        (tester) async {
+      await openPhoto(tester);
+      await tester.tap(find.text('Take a photo'));
+      await settle(tester);
+      // The first photo: un-pick the guess, type the food.
+      await tester.tap(find.text('Pizza'));
+      await tester.pump();
+      await tester.enterText(find.byType(TextField), 'Lentil soup');
+      await tester.tap(find.byTooltip('Add'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Use 1 food'));
+      await tester.pumpAndSettle();
+
+      await addPhoto(tester);
+
+      expect(field(tester, 0).text, 'Lentil soup, Pizza');
+      // 49.5 g would be the pizza only.
+      expect(field(tester, 1).text, isEmpty);
+    });
+
+    testWidgets('carbs the patient typed are kept after a second photo',
+        (tester) async {
+      await openPhoto(tester);
+      await tester.tap(find.text('Take a photo'));
+      await settle(tester);
+      await tester.tap(find.text('Use 1 food'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).at(1), '90');
+
+      await addPhoto(tester);
+
+      expect(field(tester, 0).text, 'Pizza, Pizza');
+      expect(field(tester, 1).text, '90');
+    });
+
+    testWidgets('a photo that replaces a cleared description is estimated',
+        (tester) async {
+      await openPhoto(tester);
+      await tester.tap(find.text('Take a photo'));
+      await settle(tester);
+      await tester.tap(find.text('Use 1 food'));
+      await tester.pumpAndSettle();
+
+      // The wrong photo: start again with another one.
+      await tester.enterText(find.byType(TextField).at(0), '');
+      backend.predictions = [backend.predictions[1]]; // lasagna, 35 g
+      await addPhoto(tester);
+
+      expect(field(tester, 0).text, 'Lasagna');
+      expect(field(tester, 1).text, '35');
+    });
+
     testWidgets('several foods on a plate: tick, fix a name, add up carbs',
         (tester) async {
       Map<String, dynamic> guess(String food, String name, double confidence,
