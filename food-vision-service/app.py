@@ -78,8 +78,8 @@ STORED_PHOTO_SIDE = 1600
 THUMBNAIL_SIDE = 320
 JPEG_QUALITY = 85
 
-# Food / non-food. With the gate model, food_score is its P(food) and GATE_THRESHOLD decides. Without it (fallback):
-# a photo is food when YOLO found a food region or the classifier's best guess is at least FOOD_MIN_CONFIDENCE sure.
+# Food / non-food. A photo is food when YOLO found a food region, or when the gate model's P(food) (food_score) is at
+# least GATE_THRESHOLD. Without the gate (fallback) the classifier's best guess must be FOOD_MIN_CONFIDENCE sure.
 # Either way the contract (is_food, food_score) stays the same.
 GATE_THRESHOLD = float(os.getenv("FOOD_VISION_GATE_THRESHOLD", "0.5"))
 FOOD_MIN_CONFIDENCE = 0.50  # 0.30 let 15 of 26 non-food pictures through, see reports/qa_issue37_2026-12-19.md
@@ -300,8 +300,12 @@ def gate_score(image: Image.Image) -> float:
 
 
 def decide_is_food(score: float, regions: list[dict]) -> bool:
-    """Final food / non-food decision from the gate's P(food) and the YOLO food regions found on the photo."""
-    return score >= GATE_THRESHOLD
+    """Final food / non-food decision from the gate's P(food) and the YOLO food regions found on the photo.
+
+    A YOLO food region is enough: the gate scores a very dark meal as non-food, and the app would then say "no food"
+    instead of "too dark".
+    """
+    return bool(regions) or score >= GATE_THRESHOLD
 
 
 def check_food(image: Image.Image, top_predictions: list[dict], regions: list[dict]) -> tuple[bool, float]:

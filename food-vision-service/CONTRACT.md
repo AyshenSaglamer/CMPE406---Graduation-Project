@@ -44,7 +44,7 @@ yazılır. Alan adları **snake_case**.
 | `model` | string | 1.0 | Mimari adı (`"ResNet50"`) |
 | `model_version` | string | 1.1 | `resnet50-` + ağırlık dosyasının SHA-256'sının ilk 8 karakteri. Aynı dosya → aynı sürüm. Geri bildirim kayıtlarında (`ai_feedback`) hangi modelin tahmin ettiğini gösterir |
 | `is_food` | bool | 1.1 | Fotoğrafta yemek var mı. `false` ise tahminler anlamsızdır; uygulama yeniden çekim ister |
-| `food_score` | float 0..1 | 1.1 | `is_food` kararının dayandığı skor. Kapı modeli yüklüyse (`/api/health` → `food_gate: true`) onun P(yemek) değeri ve eşik `FOOD_VISION_GATE_THRESHOLD` (0.5); değilse en iyi tahminin güveni ve kural: YOLO yemek bölgesi buldu ya da ≥ 0.50 (19 Aralık'a kadar 0.30) |
+| `food_score` | float 0..1 | 1.1 | `is_food` kararının dayandığı skor. Kapı modeli yüklüyse (`/api/health` → `food_gate: true`) onun P(yemek) değeri ve kural: YOLO yemek bölgesi buldu ya da skor ≥ `FOOD_VISION_GATE_THRESHOLD` (0.5); değilse en iyi tahminin güveni ve kural: YOLO yemek bölgesi buldu ya da ≥ 0.50 (19 Aralık'a kadar 0.30) |
 | `quality.ok` | bool | 1.1 | `issues` boşsa `true` |
 | `quality.issues` | string[] | 1.1 | `"too_dark"`, `"too_bright"`, `"blurry"` (karanlık fotoğrafa ayrıca `"blurry"` denmez) |
 | `quality.brightness` | float 0..1 | 1.1 | Ortalama parlaklık. Eşikler: < 0.15 karanlık, > 0.92 aşırı parlak |
@@ -140,6 +140,7 @@ Hata gövdesi FastAPI biçimindedir: `{"detail": "..."}`.
 
 ## Yemek / yemek değil kapı modeli
 
-`models/food_gate_mobilenetv3.pth` (Git'te yok, ~6 MB) varsa `is_food` onunla verilir; yoksa yukarıdaki kural.
+`models/food_gate_mobilenetv3.pth` (Git'te yok, ~6 MB) varsa `is_food` onunla ve YOLO yemek bölgesiyle verilir; yoksa yukarıdaki kural.
+Kullanılan dosyanın SHA-256'sı: `d2135c89be83b065fc80d8741db76fd880825a9addf17f38fc300d8987803d6a` (24 Aralık 2026).
 Eğitim: `training/train_food_gate.py` (Food-5K + TurkishFoods-25, MobileNetV3-small, Colab'da ~10 dk). Betik
 sonunda eşik tablosu ve dosyanın SHA-256'sı yazılır.

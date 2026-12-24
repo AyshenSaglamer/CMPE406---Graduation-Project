@@ -348,6 +348,13 @@ def test_gate_accepts_food_the_classifier_is_unsure_about(client, monkeypatch):
     assert body["food_score"] == pytest.approx(0.97, abs=1e-3)
 
 
+def test_food_region_keeps_a_dark_meal_the_gate_rejects():
+    region = {"label": "sandwich", "confidence": 0.8, "box": [0, 0, 100, 100]}
+    assert food_app.decide_is_food(0.03, [region]) is True
+    assert food_app.decide_is_food(0.03, []) is False
+    assert food_app.decide_is_food(food_app.GATE_THRESHOLD, []) is True
+
+
 def test_gate_architecture_matches_saved_weights(tmp_path, monkeypatch):
     path = tmp_path / "gate.pth"
     torch.save(food_app.build_gate().state_dict(), path)
