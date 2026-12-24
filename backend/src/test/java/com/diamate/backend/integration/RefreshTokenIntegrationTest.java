@@ -12,12 +12,15 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtValidationException;
 
+import com.diamate.backend.api.dto.request.ChangePasswordRequest;
 import com.diamate.backend.api.dto.request.LoginRequest;
 import com.diamate.backend.api.dto.request.RefreshRequest;
 import com.diamate.backend.api.dto.request.RegisterRequest;
 import com.diamate.backend.api.dto.response.AuthResponse;
 import com.diamate.backend.entity.Gender;
 import com.diamate.backend.entity.Role;
+import com.diamate.backend.exception.InvalidCredentialsException;
+import com.diamate.backend.exception.InvalidFieldException;
 import com.diamate.backend.exception.InvalidRefreshTokenException;
 
 /**
@@ -67,6 +70,35 @@ class RefreshTokenIntegrationTest extends PostgresIntegrationTest {
         assertThat(jwtDecoder.decode(tablet.accessToken())).isNotNull();
         assertThat(jdbc.queryForObject("select count(*) from audit_logs where user_id = ? and action = 'LOGOUT'",
                 Long.class, userId)).isEqualTo(1L);
+    }
+
+    @Test
+    void changingThePasswordKeepsThisDeviceAndLogsOutTheOthers() {
+        AuthResponse phone = registerAndLogin("Password");
+        String email = phone.user().email();
+        AuthResponse tablet = authService.login(new LoginRequest(email, PASSWORD));
+        long userId = phone.user().id();
+        UUID phoneSession = UUID.fromString(jwtDecoder.decode(phone.accessToken()).getClaimAsString("sid"));
+
+        // A wrong current password is answered with an error, but its count is committed.
+        assertThatThrownBy(() -> authService.changePassword(userId, phoneSession,
+                new ChangePasswordRequest("Not-The-Password-1", "Integration-New-Pass-77")))
+                .isInstanceOf(InvalidFieldException.class);
+        assertThat(jdbc.queryForObject("select failed_login_attempts from users where id = ?", Integer.class, userId))
+                .isEqualTo(1);
+
+        authService.changePassword(userId, phoneSession, new ChangePasswordRequest(PASSWORD, "Integration-New-Pass-77"));
+
+        assertThat(jwtDecoder.decode(phone.accessToken())).isNotNull();
+        assertThatThrownBy(() -> jwtDecoder.decode(tablet.accessToken())).isInstanceOf(JwtValidationException.class);
+        assertThatThrownBy(() -> authService.refresh(new RefreshRequest(tablet.refreshToken())))
+                .isInstanceOf(InvalidRefreshTokenException.class);
+        assertThatThrownBy(() -> authService.login(new LoginRequest(email, PASSWORD)))
+                .isInstanceOf(InvalidCredentialsException.class);
+        assertThat(authService.login(new LoginRequest(email, "Integration-New-Pass-77"))).isNotNull();
+        assertThat(jdbc.queryForObject(
+                "select count(*) from audit_logs where user_id = ? and action = 'PASSWORD_CHANGED'", Long.class, userId))
+                .isEqualTo(2L);
     }
 
     @Test

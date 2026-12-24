@@ -29,6 +29,13 @@ public interface AuthSessionRepository extends JpaRepository<AuthSession, UUID> 
     @Query("select s from AuthSession s where s.id = :id and s.userId = :userId")
     Optional<AuthSession> findByIdAndUserId(@Param("id") UUID id, @Param("userId") long userId);
 
+    @Modifying
+    @Query("""
+            update AuthSession s set s.revokedAt = :now, s.revokeReason = :reason
+            where s.userId = :userId and s.id <> :keepId and s.revokedAt is null""")
+    int revokeOthers(@Param("userId") long userId, @Param("keepId") UUID keepId,
+            @Param("reason") AuthSession.RevokeReason reason, @Param("now") Instant now);
+
     // Housekeeping at login: a user's sessions that ended (expired or revoked) before :before are no longer needed.
     @Modifying
     @Query("delete from AuthSession s where s.userId = :userId and (s.expiresAt < :before or s.revokedAt < :before)")

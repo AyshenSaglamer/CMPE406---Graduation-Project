@@ -327,29 +327,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 10),
-                    // -----------------------------------------------
-                    // FORGOT PASSWORD
-                    // -----------------------------------------------
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton(
-                        onPressed: () {
-                          ScaffoldMessenger.of(context)
-                              .showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                'Password recovery will be available soon.',
-                              ),
-                            ),
-                          );
-                        },
-                        child: const Text(
-                          'Forgot password?',
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 24),
                     // -----------------------------------------------
                     // LOGIN BUTTON
                     // -----------------------------------------------

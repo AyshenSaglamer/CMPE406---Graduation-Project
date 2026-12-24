@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.diamate.backend.api.dto.request.ChangePasswordRequest;
 import com.diamate.backend.api.dto.request.LoginRequest;
 import com.diamate.backend.api.dto.request.RefreshRequest;
 import com.diamate.backend.api.dto.request.RegisterRequest;
@@ -52,6 +53,13 @@ public class AuthController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void logout(@AuthenticationPrincipal Jwt jwt) {
         authService.logout(CurrentUser.id(jwt), CurrentUser.sessionId(jwt));
+    }
+
+    // Any logged-in user, only ever their own password. This session stays open, the user's others are closed.
+    @PostMapping("/password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void changePassword(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody ChangePasswordRequest request) {
+        authService.changePassword(CurrentUser.id(jwt), CurrentUser.sessionId(jwt), request);
     }
     
 }

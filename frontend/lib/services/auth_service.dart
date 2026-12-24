@@ -145,6 +145,26 @@ class AuthService {
     }
   }
 
+  /// The logged-in user's own profile (GET /users/me): the saved user plus
+  /// dateOfBirth and gender.
+  Future<Map<String, dynamic>> loadProfile() async =>
+      await _api.get('/users/me') as Map<String, dynamic>;
+
+  /// Changes the password (POST /auth/password). This device stays logged in,
+  /// the user's other devices are signed out.
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    await _api.post(
+      '/auth/password',
+      body: {
+        'currentPassword': currentPassword,
+        'newPassword': newPassword,
+      },
+    );
+  }
+
   /// Ends the session on the backend too (POST /auth/logout), so the tokens
   /// stop working everywhere at once. Logging out works offline as well: the
   /// tokens on the phone are deleted whatever the answer.

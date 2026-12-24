@@ -204,6 +204,13 @@ public class User {
         this.lastLoginAt = now;
     }
 
+    // The user typed the current password correctly, so earlier wrong ones no longer count.
+    public void changePassword(String passwordHash) {
+        this.passwordHash = passwordHash;
+        this.failedLoginAttempts = 0;
+        this.lockedUntil = null;
+    }
+
     // Activated / deactivated by an ADMIN.
     // An inactive account cannot log in, and its tokens get 401 at once (ActiveAccountValidator).
     public void changeActive(boolean active) {

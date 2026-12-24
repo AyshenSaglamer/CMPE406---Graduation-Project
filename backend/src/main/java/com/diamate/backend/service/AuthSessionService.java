@@ -115,6 +115,11 @@ public class AuthSessionService {
                 .orElse(false);
     }
 
+    /** Closes every open session of the user except this one (their password was changed). */
+    public void logoutOthers(long userId, UUID keepSessionId) {
+        repository.revokeOthers(userId, keepSessionId, RevokeReason.LOGOUT, clock.instant());
+    }
+
     private String newToken() {
         byte[] bytes = new byte[TOKEN_BYTES];
         random.nextBytes(bytes);

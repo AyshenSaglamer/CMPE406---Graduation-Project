@@ -28,6 +28,7 @@ import 'meal_entry_screen.dart';
 import 'offline_mode_screen.dart';
 import 'patient_alerts_screen.dart';
 import 'pdf_report_screen.dart';
+import 'profile_screen.dart';
 import 'reminder_screen.dart';
 import '../widgets/ai_chat_button.dart';
 
@@ -1500,6 +1501,14 @@ class _MoreTab extends StatelessWidget {
           style: TextStyle(fontSize: 13, color: Color(0xFF718096)),
         ),
         const SizedBox(height: 20),
+        _MoreTile(
+          icon: Icons.person_outline_rounded,
+          title: 'Profile & Settings',
+          subtitle: 'Your details and password',
+          onTap: () {
+            _open(context, const ProfileScreen());
+          },
+        ),
         _MoreTile(
           icon: Icons.group_add_outlined,
           title: 'Care Team',

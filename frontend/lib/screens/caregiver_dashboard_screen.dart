@@ -14,6 +14,7 @@ import 'alerts_screen.dart';
 import 'care_invitations_screen.dart';
 import 'care_patient_detail_screen.dart';
 import 'pdf_report_screen.dart';
+import 'profile_screen.dart';
 import '../widgets/care_reminders_view.dart';
 
 class CaregiverDashboardScreen extends StatefulWidget {
@@ -238,15 +239,13 @@ class _CaregiverDashboardScreenState
   }
 
   // ------------------------------------------------------------
-  // MESSAGE
+  // PROFILE
   // ------------------------------------------------------------
 
-  void _showFeatureMessage(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        behavior: SnackBarBehavior.floating,
-      ),
+  void _openProfile() {
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (_) => const ProfileScreen()),
     );
   }
 
@@ -480,11 +479,8 @@ class _CaregiverDashboardScreenState
             ),
           ),
           child: IconButton(
-            onPressed: () {
-              _showFeatureMessage(
-                'Profile settings will be available here.',
-              );
-            },
+            tooltip: 'Profile & Settings',
+            onPressed: _openProfile,
             icon: const Icon(
               Icons.person_outline_rounded,
               size: 21,
@@ -900,25 +896,10 @@ class _CaregiverDashboardScreenState
         // Family Members and Invitations are on the Family tab.
 
         _MoreOption(
-          icon: Icons.security_outlined,
-          title: 'Privacy & Security',
-          subtitle: 'Manage account security settings',
-          onTap: () {
-            _showFeatureMessage(
-              'Privacy settings will be available here.',
-            );
-          },
-        ),
-
-        _MoreOption(
-          icon: Icons.settings_outlined,
-          title: 'Settings',
-          subtitle: 'Customize your DiaMate experience',
-          onTap: () {
-            _showFeatureMessage(
-              'Settings will be available here.',
-            );
-          },
+          icon: Icons.person_outline_rounded,
+          title: 'Profile & Settings',
+          subtitle: 'Your details and password',
+          onTap: _openProfile,
         ),
 
         const SizedBox(height: 4),

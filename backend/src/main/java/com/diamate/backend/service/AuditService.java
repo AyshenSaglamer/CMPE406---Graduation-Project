@@ -46,6 +46,7 @@ public class AuditService {
     static final String CARE_INVITE_REFUSED = "CARE_INVITE_REFUSED";
     static final String LOGOUT = "LOGOUT";
     static final String REFRESH_TOKEN_REUSED = "REFRESH_TOKEN_REUSED";
+    static final String PASSWORD_CHANGED = "PASSWORD_CHANGED";
 
     /** Longest request path stored for ACCESS_DENIED; a path is short in practice, an attacker's may not be. */
     static final int PATH_MAX_LENGTH = 200;
@@ -104,6 +105,12 @@ public class AuditService {
     @Transactional
     public void loggedOut(long userId, java.util.UUID sessionId) {
         write(userId, null, LOGOUT, "AUTH_SESSION", sessionId.toString(), true, null);
+    }
+
+    /** The user changed their own password; success = false: the current password they typed was wrong. */
+    @Transactional
+    public void passwordChanged(long userId, boolean success) {
+        write(userId, null, PASSWORD_CHANGED, "USER", String.valueOf(userId), success, null);
     }
 
     /**

@@ -14,6 +14,7 @@ const auditActions = <String>[
   'ACCOUNT_LOCKED',
   'LOGOUT',
   'REFRESH_TOKEN_REUSED',
+  'PASSWORD_CHANGED',
   'ACCESS_DENIED',
   'REGISTER',
   'CLINICIAN_CREATED',

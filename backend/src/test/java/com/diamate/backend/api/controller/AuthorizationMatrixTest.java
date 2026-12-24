@@ -124,6 +124,7 @@ class AuthorizationMatrixTest {
         RULES.put("POST /api/v1/auth/login", EVERYONE);
         RULES.put("POST /api/v1/auth/refresh", EVERYONE);
         RULES.put("POST /api/v1/auth/logout", EVERYONE);
+        RULES.put("POST /api/v1/auth/password", EVERYONE);
         RULES.put("GET /api/v1/health", EVERYONE);
         RULES.put("GET /api/v1/users/me", EVERYONE);
         RULES.put("GET /api/v1/patients/{patientId}/overview", EVERYONE);
@@ -241,6 +242,8 @@ class AuthorizationMatrixTest {
             Map.entry("POST /api/v1/auth/login", "{\"email\":\"a@example.com\",\"password\":\"Mavi-Deniz-77\"}"),
             Map.entry("POST /api/v1/auth/refresh", "{\"refreshToken\":\"abc\"}"),
             Map.entry("POST /api/v1/auth/logout", "{}"),
+            Map.entry("POST /api/v1/auth/password",
+                    "{\"currentPassword\":\"OldPass123\",\"newPassword\":\"NewPass456\"}"),
             Map.entry("glucose-logs", "{\"glucoseValue\":120,\"measurementTime\":\"2026-10-05T08:30:00Z\"}"),
             Map.entry("insulin-logs", "{\"doseUnits\":4,\"administeredAt\":\"2026-10-05T08:30:00Z\"}"),
             Map.entry("meal-logs", "{\"mealType\":\"LUNCH\",\"eatenAt\":\"2026-10-05T08:30:00Z\",\"carbsG\":40}"),

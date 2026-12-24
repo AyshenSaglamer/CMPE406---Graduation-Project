@@ -14,6 +14,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.diamate.backend.api.dto.request.ChangePasswordRequest;
 import com.diamate.backend.api.dto.request.CreateClinicianRequest;
 import com.diamate.backend.api.dto.request.LoginRequest;
 import com.diamate.backend.api.dto.request.RefreshRequest;
@@ -35,6 +36,7 @@ import com.diamate.backend.exception.InvalidCredentialsException;
 import com.diamate.backend.exception.InvalidFieldException;
 import com.diamate.backend.exception.InvalidRefreshTokenException;
 import com.diamate.backend.exception.RegistrationNotAllowedException;
+import com.diamate.backend.exception.ResourceNotFoundException;
 import com.diamate.backend.repository.ClinicianProfileRepository;
 import com.diamate.backend.repository.PatientProfileRepository;
 import com.diamate.backend.repository.UserRepository;
@@ -215,13 +217,7 @@ public class AuthService {
         }
         if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
             auditService.loginFailed(user.getId(), LoginFailure.WRONG_PASSWORD);
-            userRepository.incrementFailedLoginAttempts(user.getId());
-            if (userRepository.findFailedLoginAttempts(user.getId()) >= MAX_FAILED_LOGIN_ATTEMPTS) {
-                Instant lockedUntil = now.plus(LOCK_DURATION);
-                userRepository.lockAccount(user.getId(), lockedUntil);
-                auditService.accountLocked(user.getId(), lockedUntil);
-                throw new AccountLockedException(LOCK_DURATION);
-            }
+            countWrongPassword(user.getId(), now);
             throw new InvalidCredentialsException();
         }
         // Checked only after the password, so the account state is not revealed to someone without the password.
@@ -270,6 +266,52 @@ public class AuthService {
     public void logout(long userId, UUID sessionId) {
         if (sessions.logout(userId, sessionId)) {
             auditService.loggedOut(userId, sessionId);
+        }
+    }
+
+    /**
+     * The user's own password. The current one is asked again, so an unlocked phone or a stolen access token is not
+     * enough to take the account over; wrong ones count towards the same lock as wrong logins. A wrong current
+     * password is a 400 on its field, not a 401: the app takes a 401 for an ended session.
+     * Afterwards only this session stays open: whoever knew the old password is logged out everywhere.
+     */
+    @Transactional(noRollbackFor = { InvalidFieldException.class, AccountLockedException.class })
+    public void changePassword(long userId, UUID sessionId, ChangePasswordRequest request) {
+        Instant now = clock.instant();
+        User user = userRepository.findByIdForUpdate(userId)
+                .filter(User::hasLogin)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        if (user.isLockedAt(now)) {
+            throw new AccountLockedException(Duration.between(now, user.getLockedUntil()));
+        }
+        if (!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
+            auditService.passwordChanged(userId, false);
+            countWrongPassword(userId, now);
+            throw new InvalidFieldException("currentPassword", "The current password is wrong");
+        }
+        if (request.newPassword().equals(request.currentPassword())) {
+            throw new InvalidFieldException("newPassword", "Choose a password different from the current one");
+        }
+        try {
+            passwordPolicy.check(request.newPassword(), user.getEmail());
+        } catch (InvalidFieldException e) {
+            // The policy names registration's field; here the field is called newPassword.
+            throw new InvalidFieldException("newPassword", e.getMessage());
+        }
+
+        user.changePassword(passwordEncoder.encode(request.newPassword()));
+        sessions.logoutOthers(userId, sessionId);
+        auditService.passwordChanged(userId, true);
+    }
+
+    /** One more wrong password in a row; the last allowed one locks the account and is answered with the lock. */
+    private void countWrongPassword(long userId, Instant now) {
+        userRepository.incrementFailedLoginAttempts(userId);
+        if (userRepository.findFailedLoginAttempts(userId) >= MAX_FAILED_LOGIN_ATTEMPTS) {
+            Instant lockedUntil = now.plus(LOCK_DURATION);
+            userRepository.lockAccount(userId, lockedUntil);
+            auditService.accountLocked(userId, lockedUntil);
+            throw new AccountLockedException(LOCK_DURATION);
         }
     }
 
