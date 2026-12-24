@@ -385,7 +385,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(field(tester, 0).text, 'Lasagna, Salad');
-      expect(field(tester, 1).text, '35');
+      // The salad's carbs are unknown: no total for only a part of the meal.
+      expect(field(tester, 1).text, isEmpty);
     });
 
     testWidgets('typed carbs are kept and a manual-only meal stays MANUAL',
@@ -729,6 +730,33 @@ void main() {
       expect(result.proteinEstimate, 16.2); // 10.2 + 6
       // One food has no fat value: unknown, not counted as 0 g.
       expect(result.fatEstimate, isNull);
+    });
+
+    test('a typed food next to a recognised one makes the total unknown', () {
+      final hamburger = ConfirmedFood(food('Hamburger', 0.9, 48));
+
+      final mixed = FoodPhotoResult(
+        foods: const ['Hamburger', 'French fries'],
+        confirmedFoods: [hamburger],
+      );
+      expect(mixed.hasTypedFoods, isTrue);
+      expect(mixed.carbsEstimate, isNull);
+      expect(mixed.kcalEstimate, isNull);
+      expect(mixed.fromRecognition, isTrue);
+
+      // The same food twice on the plate is listed once: both are counted.
+      final twice = FoodPhotoResult(
+        foods: const ['Hamburger'],
+        confirmedFoods: [hamburger, hamburger],
+      );
+      expect(twice.hasTypedFoods, isFalse);
+      expect(twice.carbsEstimate, 96);
+
+      final twiceAndTyped = FoodPhotoResult(
+        foods: const ['Hamburger', 'French fries'],
+        confirmedFoods: [hamburger, hamburger],
+      );
+      expect(twiceAndTyped.carbsEstimate, isNull);
     });
 
     test('typed foods only: MANUAL, no estimate', () {
