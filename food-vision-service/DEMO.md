@@ -48,7 +48,7 @@ fotoğraf yalnız kapı modeli yüklüyse (`/api/health` → `"food_gate": true`
 |---|---|
 | Doğruluk nasıl ölçüldü? | Modelin hiç görmediği resmî test setinde (`reports/foodvision_test_results.json`); 14 gerçek fotoğrafta 10 doğru (`reports/e2e_2026-12-07.md`); son kontrol `reports/qa_issue37_2026-12-19.md` |
 | Katalogda olmayan yemek? | En yakın sınıfa gider; güven çoğunlukla düşük çıkar, hasta seçer ya da yazar |
-| Yemek olmayan fotoğraf? | Şu an basit kural: YOLO yemek bölgesi buldu ya da güven ≥ %50. Kusursuz değil: 26 yemek dışı görselin 6'sını yemek saydı (sınır %30 iken 15). Hasta onaylamadan kayıt olmaz. Ayrı bir kapı modelinin kodu hazır, model henüz **eğitilmedi** |
+| Yemek olmayan fotoğraf? | Ayrı bir kapı modeli (MobileNetV3-small) karar verir: 1 147 Türk yemeğinin 7'sini reddetti (önceki kural 90), 26 duvar kâğıdının hiçbirini yemek saymadı (önceki kural 6). Boş tabağı yemek sanabilir; o zaman tahmin güveni düşük kalır ve uygulama yemek önermez. Hasta onaylamadan kayıt olmaz |
 | Neden GPU yok? | Sunucu CPU; bu bilgisayarda ResNet50 tek görüntü ~110 ms (7 Aralık ölçümü). Tabakta birden fazla yemek varsa her bölge için bir geçiş daha |
 | Model değişirse? | `model_version` ağırlık dosyasının SHA-256'sından; geri bildirimler sürüme göre ayrılır |
 
