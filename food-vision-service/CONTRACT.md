@@ -44,7 +44,7 @@ yazılır. Alan adları **snake_case**.
 | `model` | string | 1.0 | Mimari adı (`"ResNet50"`) |
 | `model_version` | string | 1.1 | `resnet50-` + ağırlık dosyasının SHA-256'sının ilk 8 karakteri. Aynı dosya → aynı sürüm. Geri bildirim kayıtlarında (`ai_feedback`) hangi modelin tahmin ettiğini gösterir |
 | `is_food` | bool | 1.1 | Fotoğrafta yemek var mı. `false` ise tahminler anlamsızdır; uygulama yeniden çekim ister |
-| `food_score` | float 0..1 | 1.1 | `is_food` kararının dayandığı skor. Kapı modeli yüklüyse (`/api/health` → `food_gate: true`) onun P(yemek) değeri ve eşik `FOOD_VISION_GATE_THRESHOLD` (0.5); değilse en iyi tahminin güveni ve kural: YOLO yemek bölgesi buldu ya da ≥ 0.30 |
+| `food_score` | float 0..1 | 1.1 | `is_food` kararının dayandığı skor. Kapı modeli yüklüyse (`/api/health` → `food_gate: true`) onun P(yemek) değeri ve eşik `FOOD_VISION_GATE_THRESHOLD` (0.5); değilse en iyi tahminin güveni ve kural: YOLO yemek bölgesi buldu ya da ≥ 0.50 (19 Aralık'a kadar 0.30) |
 | `quality.ok` | bool | 1.1 | `issues` boşsa `true` |
 | `quality.issues` | string[] | 1.1 | `"too_dark"`, `"too_bright"`, `"blurry"` (karanlık fotoğrafa ayrıca `"blurry"` denmez) |
 | `quality.brightness` | float 0..1 | 1.1 | Ortalama parlaklık. Eşikler: < 0.15 karanlık, > 0.92 aşırı parlak |
@@ -82,8 +82,8 @@ birini seçebilir.
 
 ## `POST /prepare-photo`: saklanacak fotoğraf (EXIF / GPS silinmiş) ve küçük önizleme
 
-Smart Food Memory albümüne kaydedilecek fotoğraf **bu uçtan** geçmelidir; telefonun gönderdiği orijinal dosya
-saklanmamalıdır. Aynı yükleme kontrolleri (tür, 5 MB, 50 MP, bozuk dosya) uygulanır, model gerekmez.
+**Şu an kullanılmıyor:** backend yemek fotoğraflarını saklamaz. İleride saklanırsa fotoğraf **bu uçtan** geçmelidir;
+telefonun gönderdiği orijinal dosya saklanmamalıdır. Aynı yükleme kontrolleri (tür, 5 MB, 50 MP, bozuk dosya) uygulanır, model gerekmez.
 
 ```json
 {
@@ -117,28 +117,7 @@ cevabından ve hastanın seçiminden gelir; Food Vision'a ayrıca istek gerekmez
 | `model_version` | `model_version` | Model değişince eski ve yeni hatalar karışmaz |
 | `created_at` | backend | |
 
-Önerilen migration (Melih, main'deki son sürüm V13):
-
-```sql
--- V14__create_ai_feedback.sql
-CREATE TABLE ai_feedback (
-    id               BIGSERIAL PRIMARY KEY,
-    user_id          BIGINT       NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    meal_log_id      BIGINT       REFERENCES meal_logs (id) ON DELETE SET NULL,
-    predicted_food   VARCHAR(100) NOT NULL,
-    confidence       NUMERIC(5,4) NOT NULL CHECK (confidence BETWEEN 0 AND 1),
-    confidence_level VARCHAR(10)  NOT NULL CHECK (confidence_level IN ('high', 'medium', 'low')),
-    is_food          BOOLEAN      NOT NULL,
-    food_score       NUMERIC(5,4) NOT NULL,
-    corrected_food   VARCHAR(100) NOT NULL,
-    was_correct      BOOLEAN      NOT NULL,
-    model_version    VARCHAR(40)  NOT NULL,
-    created_at       TIMESTAMPTZ  NOT NULL DEFAULT now()
-);
-CREATE INDEX ai_feedback_model_version_idx ON ai_feedback (model_version, was_correct);
-```
-
-Fotoğrafın kendisi bu tabloya yazılmaz (gizlilik; fotoğraf yalnız `/prepare-photo` çıktısı olarak albümde).
+Tablo backend'de: `V17__create_ai_feedback.sql` (kesin tanım odur). Fotoğraf ya da fotoğraf bilgisi bu tabloya yazılmaz.
 
 ## Hatalar (yalnız bozuk istekler)
 

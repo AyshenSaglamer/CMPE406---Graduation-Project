@@ -18,7 +18,7 @@ Yalnız backend çağırır: uygulama → `POST /api/v1/ai/food` (backend, besin
 |---|---|
 | `GET /api/health` | Model yüklüyse 200 (`classes: 125`, `multi_food`, `model_version`, `contract_version`), değilse 503 |
 | `POST /predict-food` | multipart alan `file`: JPG/PNG/WEBP, ≤ 5 MB, ≤ 50 MP |
-| `POST /prepare-photo` | Aynı yükleme; albümde saklanacak fotoğraf (EXIF / GPS silinmiş, dik, ≤ 1600 px) ve 320 px önizleme, base64 JPEG |
+| `POST /prepare-photo` | Şu an çağrılmıyor (backend fotoğraf saklamaz). Aynı yükleme; saklanabilecek fotoğraf (EXIF / GPS silinmiş, dik, ≤ 1600 px) ve 320 px önizleme, base64 JPEG |
 
 `/predict-food` cevabı (alanların tamamı ve kuralları: [CONTRACT.md](CONTRACT.md), sürüm 1.2):
 
@@ -47,7 +47,7 @@ Yalnız backend çağırır: uygulama → `POST /api/v1/ai/food` (backend, besin
 - `multiple_foods`: iki ya da daha fazla bölge bulunduysa `true`. Uygulama o zaman yemekleri tek tek gösterir.
 
 - `is_food`, `food_score`: fotoğrafta yemek var mı. Şimdilik kural: YOLO yemek bölgesi buldu ya da en iyi tahmin
-  ≥ 0.30.
+  ≥ 0.50.
 - `quality`: parlaklık (< 0.15 `too_dark`, > 0.92 `too_bright`) ve bulanıklık (Laplacian varyansı < 40 `blurry`).
 - `confidence_level`: `high` (≥ 0.80) / `medium` / `low` (< 0.50); uygulama akışı ve porsiyon CONTRACT.md'de.
 - `model_version`: ağırlık dosyasının SHA-256'sından (`resnet50-` + ilk 8 karakter).
@@ -129,6 +129,7 @@ Docker Compose'da servis `food-vision` adıyla, yalnız iç ağda (`expose: 8001
 - Demo akışı, demo fotoğrafları, hazır cevaplar ve prova listesi: [DEMO.md](DEMO.md)
 - 7 Aralık test sonuçları (47 birim testi, 85 / 85 uçtan uca, fotoğraf fotoğraf tahminler):
   [reports/e2e_2026-12-07.md](reports/e2e_2026-12-07.md)
+- 19 Aralık son kontrolü (Issue #37): [reports/qa_issue37_2026-12-19.md](reports/qa_issue37_2026-12-19.md)
 
 ## Uçtan uca kontrol (gerçek servis, gerçek fotoğraflar)
 
