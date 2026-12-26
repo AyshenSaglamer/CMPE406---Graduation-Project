@@ -94,6 +94,8 @@ Future<Uint8List> buildReportPdf(HealthReport report) async {
   doc.addPage(
     pw.MultiPage(
       pageFormat: PdfPageFormat.a4,
+      // A long period of insulin or meal logs can run past the default 20.
+      maxPages: 100,
       margin: const pw.EdgeInsets.all(36),
       theme: pw.ThemeData.withFont(base: regular, bold: bold),
       header: (context) => context.pageNumber == 1
@@ -154,15 +156,25 @@ Future<Uint8List> buildReportPdf(HealthReport report) async {
           },
         ),
         heading('Blood glucose'),
+        if (report.glucose.isNotEmpty)
+          pw.Padding(
+            padding: const pw.EdgeInsets.only(bottom: 4),
+            child: pw.Text(
+              'One row per day. Every single reading is in the CSV export.',
+              style: const pw.TextStyle(fontSize: 8, color: muted),
+            ),
+          ),
         table(
-          ['Date / time', 'mg/dL', 'When', 'Notes'],
+          ['Day', 'Readings', 'Average', 'Lowest', 'Highest', 'In range'],
           [
-            for (final r in report.glucose)
+            for (final d in report.glucoseByDay)
               [
-                formatReportTime(r.dateTime),
-                formatReportNumber(r.value),
-                r.measurementTime,
-                r.notes ?? '',
+                formatReportDay(d.day),
+                '${d.readings}',
+                '${formatReportNumber(d.average.roundToDouble())} mg/dL',
+                formatReportNumber(d.lowest),
+                formatReportNumber(d.highest),
+                '${d.inRangePercent.round()}%',
               ],
           ],
         ),
