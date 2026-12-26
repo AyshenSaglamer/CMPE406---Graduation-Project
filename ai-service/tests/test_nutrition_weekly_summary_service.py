@@ -71,10 +71,10 @@ def _weekly_summary(incomplete=False):
             },
         ],
         "dailyAverages": {
-            "caloriesKcal": 371.43,
-            "carbsG": 37.14,
-            "proteinG": 18.57,
-            "fatG": 12.86,
+            "caloriesKcal": 650.0,
+            "carbsG": 65.0,
+            "proteinG": 32.5,
+            "fatG": 22.5,
         },
         "dataQuality": {
             "hasIncompleteNutrition": incomplete,
@@ -105,7 +105,7 @@ def test_build_weekly_nutrition_summary():
         == "2026-12-03"
     )
 
-    assert len(result["summaryMessages"]) == 7
+    assert len(result["summaryMessages"]) == 8
 
 
 def test_incomplete_data_adds_warning_message():
