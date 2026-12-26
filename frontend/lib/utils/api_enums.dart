@@ -32,6 +32,23 @@ const Map<String, String> mealTypeOptions = {
   'Other': 'OTHER',
 };
 
+/// The meal type a meal eaten at [time] most likely is, as a key of
+/// [mealTypeOptions]: the meal form's starting choice. The same hours as the
+/// demo data import (Database/sql/07_app_functions_views.sql).
+String mealTypeForTime(DateTime time) {
+  final hour = time.hour;
+  if (hour >= 5 && hour <= 10) {
+    return 'Breakfast';
+  }
+  if (hour >= 11 && hour <= 14) {
+    return 'Lunch';
+  }
+  if (hour >= 18 && hour <= 21) {
+    return 'Dinner';
+  }
+  return 'Snack';
+}
+
 const Map<String, String> insulinTypeOptions = {
   'Rapid-acting': 'RAPID',
   'Short-acting': 'SHORT',

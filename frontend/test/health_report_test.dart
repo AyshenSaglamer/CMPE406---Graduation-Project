@@ -146,6 +146,54 @@ void main() {
     });
   });
 
+  group('glucose by day', () {
+    test('one row per day, newest first, with its own figures', () {
+      final report = HealthReport(
+        from: DateTime(2026, 11, 20),
+        to: DateTime(2026, 11, 21),
+        patientName: 'x',
+        glucose: [
+          g(1, 60, DateTime(2026, 11, 20, 8)),
+          g(2, 120, DateTime(2026, 11, 20, 12)),
+          g(3, 200, DateTime(2026, 11, 20, 23, 59)),
+          g(4, 100, DateTime(2026, 11, 21, 0, 0)),
+        ],
+        insulin: const [],
+        meals: const [],
+        activities: const [],
+      );
+
+      final days = report.glucoseByDay;
+
+      expect(days.map((d) => d.day), [
+        DateTime(2026, 11, 21),
+        DateTime(2026, 11, 20),
+      ]);
+      final first = days.last;
+      expect(first.readings, 3);
+      expect(first.average, closeTo(126.67, 0.01));
+      expect(first.lowest, 60);
+      expect(first.highest, 200);
+      expect(first.inRangePercent, closeTo(33.33, 0.01));
+      expect(days.first.readings, 1);
+      expect(days.first.inRangePercent, 100);
+    });
+
+    test('no readings, no days', () {
+      expect(sampleReport().glucoseByDay, hasLength(4));
+      final empty = HealthReport(
+        from: DateTime(2026, 11, 1),
+        to: DateTime(2026, 11, 1),
+        patientName: 'x',
+        glucose: const [],
+        insulin: const [],
+        meals: const [],
+        activities: const [],
+      );
+      expect(empty.glucoseByDay, isEmpty);
+    });
+  });
+
   group('PDF', () {
     testWidgets('builds a PDF with the embedded font', (tester) async {
       final bytes = await tester.runAsync(() => buildReportPdf(sampleReport()));
@@ -153,6 +201,72 @@ void main() {
       expect(ascii.decode(bytes!.sublist(0, 5)), '%PDF-');
       expect(bytes.length, greaterThan(10000));
       expect(latin1.decode(bytes), contains('Roboto'));
+    });
+
+    testWidgets('two weeks of CGM data (a reading every 5 minutes) builds', (
+      tester,
+    ) async {
+      final start = DateTime(2026, 11, 10);
+      final report = HealthReport(
+        from: start,
+        to: DateTime(2026, 11, 23),
+        patientName: 'CGM patient',
+        glucose: [
+          for (var i = 0; i < 14 * 288; i++)
+            g(i, 100.0 + i % 80, start.add(Duration(minutes: 5 * i))),
+        ],
+        insulin: const [],
+        meals: const [],
+        activities: const [],
+      );
+
+      final bytes = await tester.runAsync(() => buildReportPdf(report));
+
+      expect(ascii.decode(bytes!.sublist(0, 5)), '%PDF-');
+    });
+
+    testWidgets('90 days of CGM data with insulin and meals builds', (
+      tester,
+    ) async {
+      final start = DateTime(2026, 8, 26);
+      final report = HealthReport(
+        from: start,
+        to: DateTime(2026, 11, 23),
+        patientName: 'CGM patient',
+        glucose: [
+          for (var i = 0; i < 90 * 288; i++)
+            g(i, 100.0 + i % 80, start.add(Duration(minutes: 5 * i))),
+        ],
+        insulin: [
+          for (var i = 0; i < 90 * 4; i++)
+            InsulinRecord.fromJson({
+              'id': i,
+              'doseUnits': 4,
+              'insulinType': 'RAPID',
+              'administeredAt': start
+                  .add(Duration(hours: 6 * i))
+                  .toUtc()
+                  .toIso8601String(),
+            }),
+        ],
+        meals: [
+          for (var i = 0; i < 90 * 3; i++)
+            MealRecord.fromJson({
+              'id': i,
+              'mealType': 'LUNCH',
+              'eatenAt': start
+                  .add(Duration(hours: 8 * i))
+                  .toUtc()
+                  .toIso8601String(),
+              'carbsG': 40,
+            }),
+        ],
+        activities: const [],
+      );
+
+      final bytes = await tester.runAsync(() => buildReportPdf(report));
+
+      expect(ascii.decode(bytes!.sublist(0, 5)), '%PDF-');
     });
 
     testWidgets('an empty period still builds', (tester) async {

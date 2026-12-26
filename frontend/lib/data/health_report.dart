@@ -123,6 +123,22 @@ class HealthReport {
       _share((v) => v >= targetLow && v <= targetHigh);
   double get aboveRangePercent => _share((v) => v > targetHigh);
 
+  /// The glucose readings grouped by local day, newest day first. A CGM
+  /// sends a reading every 5 minutes (288 a day), too many to list one by
+  /// one in the PDF: it shows these daily figures instead.
+  List<GlucoseDay> get glucoseByDay {
+    final byDay = <DateTime, List<double>>{};
+    for (final r in glucose) {
+      final t = r.dateTime;
+      byDay
+          .putIfAbsent(DateTime(t.year, t.month, t.day), () => [])
+          .add(r.value);
+    }
+    final days = [for (final e in byDay.entries) GlucoseDay.of(e.key, e.value)]
+      ..sort((a, b) => b.day.compareTo(a.day));
+    return days;
+  }
+
   double get insulinTotal => insulin.fold(0, (s, r) => s + r.doseUnits);
 
   double get carbsTotal => meals.fold(0, (s, r) => s + (r.carbsG ?? 0));
@@ -204,4 +220,43 @@ String formatReportNumber(double v) {
     return v.toInt().toString();
   }
   return v.toStringAsFixed(1);
+}
+
+/// One day of glucose readings, as a row of the PDF report.
+class GlucoseDay {
+  final DateTime day;
+  final int readings;
+  final double average;
+  final double lowest;
+  final double highest;
+
+  /// Share of the day's readings within 70-180 mg/dL.
+  final double inRangePercent;
+
+  const GlucoseDay({
+    required this.day,
+    required this.readings,
+    required this.average,
+    required this.lowest,
+    required this.highest,
+    required this.inRangePercent,
+  });
+
+  /// [values] must not be empty.
+  factory GlucoseDay.of(DateTime day, List<double> values) => GlucoseDay(
+    day: day,
+    readings: values.length,
+    average: values.fold<double>(0, (s, v) => s + v) / values.length,
+    lowest: values.reduce((a, b) => a < b ? a : b),
+    highest: values.reduce((a, b) => a > b ? a : b),
+    inRangePercent:
+        values
+            .where(
+              (v) =>
+                  v >= HealthReport.targetLow && v <= HealthReport.targetHigh,
+            )
+            .length *
+        100 /
+        values.length,
+  );
 }
