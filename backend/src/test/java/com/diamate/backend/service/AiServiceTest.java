@@ -362,7 +362,26 @@ class AiServiceTest {
         ArgumentCaptor<Instant> from = ArgumentCaptor.forClass(Instant.class);
         ArgumentCaptor<Instant> to = ArgumentCaptor.forClass(Instant.class);
         verify(mealRepository).findInRange(eq(PATIENT), from.capture(), to.capture(), any());
-        assertThat(Duration.between(from.getValue(), to.getValue())).isEqualTo(Duration.ofDays(3));
+        // Three whole calendar days, today (5 October) included, the same days the AI service lists.
+        assertThat(from.getValue()).isEqualTo(Instant.parse("2026-10-03T00:00:00Z"));
+        assertThat(to.getValue()).isEqualTo(Instant.parse("2026-10-06T00:00:00Z"));
+        assertThat(sent.getValue().periodEnd()).isEqualTo("2026-10-05");
+    }
+
+    @Test
+    void anExplicitRangeEndsOnItsLatestMeal() {
+        allow(PATIENT, "meals");
+        Instant from = NOW.minus(Duration.ofDays(20));
+        Instant to = NOW.minus(Duration.ofDays(10));
+        when(mealRepository.findInRange(eq(PATIENT), eq(from), eq(to), any()))
+                .thenReturn(page(meal(10, "45", null, null, null)));
+
+        service.nutritionAnalysis(PATIENT, PATIENT, from, to, 7);
+
+        ArgumentCaptor<FastApiNutritionAnalysisRequest> sent =
+                ArgumentCaptor.forClass(FastApiNutritionAnalysisRequest.class);
+        verify(aiClient).nutritionAnalysis(sent.capture());
+        assertThat(sent.getValue().periodEnd()).isNull();
     }
 
     @ParameterizedTest
@@ -411,10 +430,10 @@ class AiServiceTest {
     @Test
     void comparisonAnalysesTheLastPeriodAndThePeriodBeforeIt() {
         allow(CAREGIVER, "meals");
-        Instant weekAgo = NOW.minus(Duration.ofDays(7));
+        Instant weekStart = Instant.parse("2026-09-29T00:00:00Z");
         when(mealRepository.findInRange(eq(PATIENT), any(), any(), any())).thenAnswer(call -> {
             Instant from = call.getArgument(1);
-            return from.equals(weekAgo) ? page(meal(10, "60", "700", null, null))
+            return from.equals(weekStart) ? page(meal(10, "60", "700", null, null))
                     : page(meal(5, "40", "500", null, null));
         });
         Map<String, Object> current = Map.of("periodDays", 7, "mealCount", 1);
@@ -427,17 +446,19 @@ class AiServiceTest {
 
         assertThat(service.nutritionComparison(CAREGIVER, PATIENT, 7)).containsEntry("status", "SUCCESS");
 
-        verify(mealRepository).findInRange(eq(PATIENT), eq(weekAgo), eq(NOW.plus(LogRules.FUTURE_TOLERANCE)), any());
-        verify(mealRepository).findInRange(eq(PATIENT), eq(NOW.minus(Duration.ofDays(14))), eq(weekAgo), any());
+        verify(mealRepository).findInRange(eq(PATIENT), eq(weekStart),
+                eq(Instant.parse("2026-10-06T00:00:00Z")), any());
+        verify(mealRepository).findInRange(eq(PATIENT), eq(Instant.parse("2026-09-22T00:00:00Z")),
+                eq(weekStart), any());
     }
 
     @Test
     void comparisonWithoutAMealInThePeriodBeforeIsA400() {
         allow(PATIENT, "meals");
-        Instant weekAgo = NOW.minus(Duration.ofDays(7));
+        Instant weekStart = Instant.parse("2026-09-29T00:00:00Z");
         when(mealRepository.findInRange(eq(PATIENT), any(), any(), any())).thenAnswer(call -> {
             Instant from = call.getArgument(1);
-            return from.equals(weekAgo) ? page(meal(10, "60", null, null, null)) : page();
+            return from.equals(weekStart) ? page(meal(10, "60", null, null, null)) : page();
         });
 
         assertThatThrownBy(() -> service.nutritionComparison(PATIENT, PATIENT, 7))
