@@ -180,6 +180,16 @@ void main() {
       expect(entries[1]['unit'], 'minutes');
     });
 
+    test('a meal is saved with the meal type of the time it is logged', () {
+      final meal = AiEntry(intent: AiEntry.meal, status: 'SUCCESS', value: 60, unit: 'g');
+      final glucose = AiEntry(intent: AiEntry.glucose, status: 'SUCCESS', value: 110, unit: 'mg/dL');
+
+      expect(meal.toSaveJson(now: DateTime(2026, 12, 17, 13, 5))['mealType'], 'LUNCH');
+      expect(meal.toSaveJson(now: DateTime(2026, 12, 17, 8))['mealType'], 'BREAKFAST');
+      expect(meal.toSaveJson(now: DateTime(2026, 12, 17, 0, 30))['mealType'], 'SNACK');
+      expect(glucose.toSaveJson(now: DateTime(2026, 12, 17, 13)).containsKey('mealType'), isFalse);
+    });
+
     test('saving the same entries again does not store them twice', () async {
       final result = await store.parse('My glucose is 125');
 

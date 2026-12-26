@@ -2,6 +2,7 @@ import 'dart:math';
 
 import '../services/api_client.dart';
 import '../services/auth_service.dart';
+import '../utils/api_enums.dart';
 
 /// One statement the AI assistant understood. Mirrors AiParseResponse.Entry:
 ///   { "intent": "LOG_GLUCOSE", "status": "SUCCESS", "value": 125.0,
@@ -60,12 +61,17 @@ class AiEntry {
 
   /// One item of POST /patients/{id}/ai-entries. intent, value, unit and
   /// activity are copied from the parse answer; "at" is left empty (= now).
-  Map<String, dynamic> toSaveJson() => {
+  /// A meal gets the meal type of the phone's local time, as the meal form
+  /// suggests it: the assistant does not say which meal it was, and the
+  /// backend would otherwise store OTHER. [now] is for tests.
+  Map<String, dynamic> toSaveJson({DateTime? now}) => {
         'intent': intent,
         'value': value,
         if (unit != null && unit!.isNotEmpty) 'unit': unit,
         if (activityName != null && activityName!.isNotEmpty)
           'activity': activityName,
+        if (intent == meal)
+          'mealType': mealTypeOptions[mealTypeForTime(now ?? DateTime.now())],
         'clientUuid': clientUuid,
       };
 }
