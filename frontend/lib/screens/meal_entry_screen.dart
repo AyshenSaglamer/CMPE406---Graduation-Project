@@ -132,11 +132,13 @@ class _MealEntryScreenState extends State<MealEntryScreen> {
     );
   }
 
-  String selectedMealType = 'Breakfast';
-
   final List<String> mealTypes = mealTypeOptions.keys.toList();
 
   DateTime eatenAt = DateTime.now();
+
+  /// Follows the meal time until the user picks a type themselves.
+  late String selectedMealType = mealTypeForTime(eatenAt);
+  bool mealTypePicked = false;
 
   bool isSaving = false;
 
@@ -316,7 +318,12 @@ class _MealEntryScreenState extends State<MealEntryScreen> {
             DateTimeTile(
               value: eatenAt,
               accentColor: const Color(0xFFF0A126),
-              onChanged: (value) => _changed(() => eatenAt = value),
+              onChanged: (value) => _changed(() {
+                eatenAt = value;
+                if (!mealTypePicked) {
+                  selectedMealType = mealTypeForTime(value);
+                }
+              }),
             ),
 
             const SizedBox(height: 24),
@@ -503,7 +510,10 @@ class _MealEntryScreenState extends State<MealEntryScreen> {
         return ChoiceChip(
           label: Text(type),
           selected: isSelected,
-          onSelected: (_) => _changed(() => selectedMealType = type),
+          onSelected: (_) => _changed(() {
+            selectedMealType = type;
+            mealTypePicked = true;
+          }),
           selectedColor: const Color(0xFFFFEED8),
           backgroundColor: Colors.white,
           side: BorderSide(
