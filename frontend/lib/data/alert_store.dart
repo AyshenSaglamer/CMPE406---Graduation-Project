@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import '../services/api_client.dart';
 import 'log_store.dart';
 
@@ -156,6 +158,10 @@ class AlertStore {
 
   final ApiClient _api;
 
+  /// Goes up when an alert was marked as seen or resolved, so that the home
+  /// screen counts the open alerts again.
+  final ValueNotifier<int> changes = ValueNotifier(0);
+
   /// The backend allows at most 200 items per page.
   static const int _pageSize = 200;
 
@@ -267,6 +273,7 @@ class AlertStore {
       body: {'status': status},
     );
 
+    changes.value++;
     return PatientAlert.fromJson(json as Map<String, dynamic>);
   }
 }

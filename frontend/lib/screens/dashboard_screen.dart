@@ -247,12 +247,15 @@ class _MyAlertsCardState extends State<_MyAlertsCard> {
   void initState() {
     super.initState();
     glucoseStore.addListener(_load);
+    // "Got it" on the alert sheet comes after the reading was saved.
+    alertStore.changes.addListener(_load);
     _load();
   }
 
   @override
   void dispose() {
     glucoseStore.removeListener(_load);
+    alertStore.changes.removeListener(_load);
     super.dispose();
   }
 
@@ -291,9 +294,28 @@ class _MyAlertsCardState extends State<_MyAlertsCard> {
 
   @override
   Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([glucoseStore, glucoseTargets]),
+      builder: (context, _) => _buildCard(),
+    );
+  }
+
+  Widget _buildCard() {
     final count = openCount;
     final hasOpen = (count ?? 0) > 0;
-    final color = hasOpen ? const Color(0xFFE85D75) : const Color(0xFF35B779);
+    final latest = glucoseStore.latest;
+    final status =
+        latest == null ? null : glucoseTargets.statusOf(latest.value);
+    // The green tick is only for a latest reading in range.
+    final allGood =
+        !failed && count == 0 && status == GlucoseReadingStatus.inRange;
+    final color = hasOpen
+        ? const Color(0xFFE85D75)
+        : allGood
+            ? const Color(0xFF35B779)
+            : count == 0 && !failed && status != null
+                ? glucoseReadingStatusColor(status)
+                : const Color(0xFF9AA8B7);
 
     final String text;
     if (failed) {
@@ -301,7 +323,7 @@ class _MyAlertsCardState extends State<_MyAlertsCard> {
     } else if (count == null) {
       text = 'Checking your alerts…';
     } else if (count == 0) {
-      text = 'No open alerts. Your readings look in range.';
+      text = noOpenAlertsText(latest, status);
     } else {
       text = count == 1
           ? '1 open alert: tap to see what to do.'
@@ -329,7 +351,9 @@ class _MyAlertsCardState extends State<_MyAlertsCard> {
                 Icon(
                   hasOpen
                       ? Icons.notifications_active_outlined
-                      : Icons.check_circle_outline_rounded,
+                      : allGood
+                          ? Icons.check_circle_outline_rounded
+                          : Icons.notifications_none_rounded,
                   color: color,
                 ),
                 const SizedBox(width: 10),
@@ -649,7 +673,8 @@ class _HomeTab extends StatelessWidget {
                           // 158) does not say whether to act.
                           footer: glucoseStatus == null
                               ? 'No reading'
-                              : '${glucoseStatusLabel(glucoseStatus)} \u00b7 latest',
+                              : '${glucoseStatusLabel(glucoseStatus)} \u00b7 '
+                                  '${glucoseReadingAge(latestGlucose!.dateTime)}',
                           footerColor: glucoseStatus == null
                               ? const Color(0xFF9AA8B7)
                               : glucoseReadingStatusColor(glucoseStatus),
