@@ -72,8 +72,10 @@ class _FoodMemoryScreenState extends State<FoodMemoryScreen> {
     comparison = _store.comparison(periodDays: period, patientId: id);
     weekly = _store.weekly(patientId: id);
     patterns = _store.patterns(periodDays: period, patientId: id);
+    // The same calendar days as the analyses, today included.
+    final now = DateTime.now();
     meals = (widget.meals ?? mealStore).fetch(
-      from: DateTime.now().subtract(Duration(days: period)),
+      from: DateTime(now.year, now.month, now.day - (period - 1)),
       patientId: id,
     );
   }
@@ -353,9 +355,14 @@ class _NutritionView extends StatelessWidget {
           style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 10),
-        const Text(
-          'Daily average',
-          style: TextStyle(fontSize: 12, color: _muted),
+        Text(
+          switch (a.daysWithMeals) {
+            null => 'Daily average',
+            1 => 'On the 1 day with logged meals',
+            final days => 'Average of the $days days with logged meals',
+          },
+          key: const Key('food-memory-average-label'),
+          style: const TextStyle(fontSize: 12, color: _muted),
         ),
         const SizedBox(height: 6),
         Row(
@@ -474,7 +481,18 @@ class _ComparisonView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (comparison.perLoggedDay)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Text(
+              'Average per day with logged meals'
+              '${comparison.previousDays != null && comparison.currentDays != null ? ' (${comparison.previousDays} → ${comparison.currentDays} days logged)' : ''}',
+              key: const Key('food-memory-comparison-label'),
+              style: const TextStyle(fontSize: 12, color: _muted),
+            ),
+          ),
         for (final n in Nutrient.all)
           if (comparison.changes[n.key] case final change?)
             Padding(

@@ -1,6 +1,6 @@
 from collections import defaultdict
-from datetime import datetime, timedelta
-from typing import Dict, List
+from datetime import date, datetime, timedelta
+from typing import Dict, List, Optional
 
 
 NUTRIENTS = (
@@ -14,10 +14,18 @@ NUTRIENTS = (
 def analyze_nutrition_period(
     meal_logs: List[Dict],
     days: int,
+    period_end: Optional[date] = None,
 ) -> Dict:
     """
     Analyze logged nutrition values over a 3-day or
     7-day period.
+
+    The period ends on period_end (e.g. today), or on
+    the day of the latest meal when it is not given.
+
+    Daily averages count only the days with a logged
+    meal: a day without records is not a day without
+    food.
 
     Nutrition values may be incomplete because patients
     can log meals without complete nutrition information.
@@ -59,17 +67,14 @@ def analyze_nutrition_period(
             }
         )
 
-    latest_time = max(
+    end_date = period_end or max(
         meal["eatenAt"]
         for meal in normalized_logs
-    )
+    ).date()
 
-    start_time = latest_time - timedelta(
+    start_date = end_date - timedelta(
         days=days - 1
     )
-
-    start_date = start_time.date()
-    end_date = latest_time.date()
 
     selected_logs = [
         meal
@@ -78,6 +83,11 @@ def analyze_nutrition_period(
         <= meal["eatenAt"].date()
         <= end_date
     ]
+
+    if not selected_logs:
+        raise ValueError(
+            "At least one meal is needed in the period."
+        )
 
     daily_totals = defaultdict(
         lambda: {
@@ -156,9 +166,15 @@ def analyze_nutrition_period(
         for nutrient in NUTRIENTS
     }
 
+    days_with_meals = sum(
+        1
+        for day in daily_results
+        if day["mealCount"] > 0
+    )
+
     daily_averages = {
         nutrient: round(
-            period_totals[nutrient] / days,
+            period_totals[nutrient] / days_with_meals,
             2,
         )
         for nutrient in NUTRIENTS
@@ -178,6 +194,7 @@ def analyze_nutrition_period(
         "startDate": start_date.isoformat(),
         "endDate": end_date.isoformat(),
         "mealCount": len(selected_logs),
+        "daysWithMeals": days_with_meals,
         "dailyNutrition": daily_results,
         "periodTotals": period_totals,
         "dailyAverages": daily_averages,

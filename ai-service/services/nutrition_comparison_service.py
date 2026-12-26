@@ -133,6 +133,30 @@ def compare_nutrition_periods(
             current=current_value,
         )
 
+    # The totals fall when fewer days were logged, so
+    # the averages per logged day are compared as well.
+    previous_averages = previous_summary.get(
+        "dailyAverages"
+    )
+    current_averages = current_summary.get(
+        "dailyAverages"
+    )
+
+    average_changes = {}
+
+    if previous_averages and current_averages:
+        average_changes = {
+            nutrient: _calculate_change(
+                previous=float(
+                    previous_averages[nutrient]
+                ),
+                current=float(
+                    current_averages[nutrient]
+                ),
+            )
+            for nutrient in NUTRIENTS
+        }
+
     incomplete_data = (
         previous_summary
         .get("dataQuality", {})
@@ -158,6 +182,9 @@ def compare_nutrition_periods(
             "endDate": previous_summary.get(
                 "endDate"
             ),
+            "daysWithMeals": previous_summary.get(
+                "daysWithMeals"
+            ),
         },
         "currentPeriod": {
             "startDate": current_summary.get(
@@ -166,8 +193,12 @@ def compare_nutrition_periods(
             "endDate": current_summary.get(
                 "endDate"
             ),
+            "daysWithMeals": current_summary.get(
+                "daysWithMeals"
+            ),
         },
         "changes": changes,
+        "dailyAverageChanges": average_changes,
         "dataQuality": {
             "hasIncompleteNutrition": (
                 incomplete_data
