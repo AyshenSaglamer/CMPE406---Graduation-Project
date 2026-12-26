@@ -36,6 +36,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.diamate.backend.api.dto.request.CreateClinicianRequest;
+import com.diamate.backend.api.dto.request.ChangePasswordRequest;
 import com.diamate.backend.api.dto.request.LoginRequest;
 import com.diamate.backend.api.dto.request.RefreshRequest;
 import com.diamate.backend.api.dto.request.RegisterRequest;
@@ -520,6 +521,69 @@ class AuthServiceTest {
         Lock lock = UserRepository.class.getMethod("findByEmailForLogin", String.class).getAnnotation(Lock.class);
         assertThat(lock).isNotNull();
         assertThat(lock.value()).isEqualTo(LockModeType.PESSIMISTIC_WRITE);
+    }
+
+    // ---------- change password ----------
+
+    @Test
+    void changePasswordStoresTheNewHashAndClosesTheOtherSessions() {
+        User patient = patient(true);
+        ReflectionTestUtils.setField(patient, "failedLoginAttempts", 3);
+        when(userRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(patient));
+
+        authService.changePassword(5L, SESSION_ID, new ChangePasswordRequest(RIGHT_PASSWORD, "Brand-New-77"));
+
+        assertThat(passwordEncoder.matches("Brand-New-77", patient.getPasswordHash())).isTrue();
+        assertThat(patient.getFailedLoginAttempts()).isZero();
+        verify(sessions).logoutOthers(5L, SESSION_ID);
+        verify(auditService).passwordChanged(5L, true);
+    }
+
+    @Test
+    void aWrongCurrentPasswordChangesNothingAndCountsTowardsTheLock() {
+        User patient = patient(true);
+        String oldHash = patient.getPasswordHash();
+        when(userRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(patient));
+        when(userRepository.findFailedLoginAttempts(5L)).thenReturn(4).thenReturn(5);
+        ChangePasswordRequest wrong = new ChangePasswordRequest("WrongPass1", "Brand-New-77");
+
+        assertThatThrownBy(() -> authService.changePassword(5L, SESSION_ID, wrong))
+                .isInstanceOfSatisfying(InvalidFieldException.class,
+                        e -> assertThat(e.getField()).isEqualTo("currentPassword"));
+        // The 5th wrong one in a row locks the account, as at login.
+        assertThatThrownBy(() -> authService.changePassword(5L, SESSION_ID, wrong))
+                .isInstanceOf(AccountLockedException.class);
+
+        verify(userRepository, times(2)).incrementFailedLoginAttempts(5L);
+        verify(userRepository).lockAccount(5L, NOW.plus(AuthService.LOCK_DURATION));
+        verify(auditService, times(2)).passwordChanged(5L, false);
+        assertThat(patient.getPasswordHash()).isEqualTo(oldHash);
+        verifyNoInteractions(sessions);
+    }
+
+    @Test
+    void aLockedAccountCannotChangeThePasswordEvenWithTheRightOne() {
+        User patient = patient(true);
+        ReflectionTestUtils.setField(patient, "lockedUntil", NOW.plusSeconds(60));
+        when(userRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(patient));
+
+        assertThatThrownBy(() -> authService.changePassword(5L, SESSION_ID,
+                new ChangePasswordRequest(RIGHT_PASSWORD, "Brand-New-77")))
+                .isInstanceOf(AccountLockedException.class);
+        verifyNoInteractions(sessions, auditService);
+    }
+
+    @Test
+    void theNewPasswordFollowsTheRegistrationRulesAndMustBeDifferent() {
+        when(userRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(patient(true)));
+
+        for (String refused : new String[] { RIGHT_PASSWORD, PATIENT_EMAIL, "x".repeat(73) }) {
+            assertThatThrownBy(() -> authService.changePassword(5L, SESSION_ID,
+                    new ChangePasswordRequest(RIGHT_PASSWORD, refused)))
+                    .isInstanceOfSatisfying(InvalidFieldException.class,
+                            e -> assertThat(e.getField()).isEqualTo("newPassword"));
+        }
+        verifyNoInteractions(sessions, auditService);
     }
 
     // ---------- helpers ----------

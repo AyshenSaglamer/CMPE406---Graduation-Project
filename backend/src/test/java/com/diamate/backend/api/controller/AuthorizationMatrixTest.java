@@ -67,6 +67,7 @@ import com.diamate.backend.service.ConditionService;
 import com.diamate.backend.service.DependentService;
 import com.diamate.backend.service.AuditLogService;
 import com.diamate.backend.service.AuthService;
+import com.diamate.backend.service.PasswordResetService;
 import com.diamate.backend.service.FoodCatalogService;
 import com.diamate.backend.service.SystemStatusService;
 import com.diamate.backend.service.CareRelationshipService;
@@ -124,6 +125,9 @@ class AuthorizationMatrixTest {
         RULES.put("POST /api/v1/auth/login", EVERYONE);
         RULES.put("POST /api/v1/auth/refresh", EVERYONE);
         RULES.put("POST /api/v1/auth/logout", EVERYONE);
+        RULES.put("POST /api/v1/auth/password", EVERYONE);
+        RULES.put("POST /api/v1/auth/password/forgot", EVERYONE);
+        RULES.put("POST /api/v1/auth/password/reset", EVERYONE);
         RULES.put("GET /api/v1/health", EVERYONE);
         RULES.put("GET /api/v1/users/me", EVERYONE);
         RULES.put("GET /api/v1/patients/{patientId}/overview", EVERYONE);
@@ -241,6 +245,11 @@ class AuthorizationMatrixTest {
             Map.entry("POST /api/v1/auth/login", "{\"email\":\"a@example.com\",\"password\":\"Mavi-Deniz-77\"}"),
             Map.entry("POST /api/v1/auth/refresh", "{\"refreshToken\":\"abc\"}"),
             Map.entry("POST /api/v1/auth/logout", "{}"),
+            Map.entry("POST /api/v1/auth/password/forgot", "{\"email\":\"a@example.com\"}"),
+            Map.entry("POST /api/v1/auth/password/reset",
+                    "{\"email\":\"a@example.com\",\"code\":\"123456\",\"newPassword\":\"NewPass456\"}"),
+            Map.entry("POST /api/v1/auth/password",
+                    "{\"currentPassword\":\"OldPass123\",\"newPassword\":\"NewPass456\"}"),
             Map.entry("glucose-logs", "{\"glucoseValue\":120,\"measurementTime\":\"2026-10-05T08:30:00Z\"}"),
             Map.entry("insulin-logs", "{\"doseUnits\":4,\"administeredAt\":\"2026-10-05T08:30:00Z\"}"),
             Map.entry("meal-logs", "{\"mealType\":\"LUNCH\",\"eatenAt\":\"2026-10-05T08:30:00Z\",\"carbsG\":40}"),
@@ -294,6 +303,7 @@ class AuthorizationMatrixTest {
     private JwtProperties jwtProperties;
 
     @MockitoBean private AuthService authService;
+    @MockitoBean private PasswordResetService passwordResetService;
     @MockitoBean private FoodCatalogService foodCatalogService;
     @MockitoBean private SystemStatusService systemStatusService;
     @MockitoBean private UserService userService;

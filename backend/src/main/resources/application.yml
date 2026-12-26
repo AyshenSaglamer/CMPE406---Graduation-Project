@@ -33,6 +33,22 @@ spring:
       max-request-size: 11MB
       resolve-lazily: true
 
+  # SMTP server for the password reset code. Empty MAIL_HOST: no email, POST /auth/password/forgot answers 503.
+  mail:
+    host: ${MAIL_HOST:}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail.smtp:
+        starttls:
+          enable: true
+          # true for a real mail server: the login and the code are then never sent unencrypted.
+          required: ${MAIL_STARTTLS_REQUIRED:true}
+        connectiontimeout: 5000
+        timeout: 10000
+        writetimeout: 10000
+
   jackson:
     deserialization:
       # 120.7 sent for a whole-number field (e.g. glucoseValue) is a 400 error instead of being silently cut to 120.
@@ -80,6 +96,8 @@ diamate:
   admin:
     email: ${DIAMATE_ADMIN_EMAIL:}
     password: ${DIAMATE_ADMIN_PASSWORD:}
+  mail:
+    from: ${MAIL_FROM:DiaMate <no-reply@diamate.example>}
   # The team's FastAPI AI service (ai-service). The app never calls it directly; the backend does.
   ai:
     base-url: ${AI_SERVICE_BASE_URL:http://localhost:8000}
@@ -106,6 +124,10 @@ springdoc:
   default-produces-media-type: application/json
 
 management:
+  health:
+    mail:
+      # A mail server that is down must not make the whole backend look down.
+      enabled: false
   endpoints:
     web:
       exposure:

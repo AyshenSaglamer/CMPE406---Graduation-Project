@@ -145,6 +145,54 @@ class AuthService {
     }
   }
 
+  /// The logged-in user's own profile (GET /users/me): the saved user plus
+  /// dateOfBirth and gender.
+  Future<Map<String, dynamic>> loadProfile() async =>
+      await _api.get('/users/me') as Map<String, dynamic>;
+
+  /// Changes the password (POST /auth/password). This device stays logged in,
+  /// the user's other devices are signed out.
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    await _api.post(
+      '/auth/password',
+      body: {
+        'currentPassword': currentPassword,
+        'newPassword': newPassword,
+      },
+    );
+  }
+
+  /// Emails a reset code (POST /auth/password/forgot). The answer is the same
+  /// whether or not the email has an account.
+  Future<void> requestPasswordReset(String email) async {
+    await _api.post(
+      '/auth/password/forgot',
+      auth: false,
+      body: {'email': email},
+    );
+  }
+
+  /// Sets a new password with the emailed code (POST /auth/password/reset).
+  /// The user then logs in with it.
+  Future<void> resetPassword({
+    required String email,
+    required String code,
+    required String newPassword,
+  }) async {
+    await _api.post(
+      '/auth/password/reset',
+      auth: false,
+      body: {
+        'email': email,
+        'code': code,
+        'newPassword': newPassword,
+      },
+    );
+  }
+
   /// Ends the session on the backend too (POST /auth/logout), so the tokens
   /// stop working everywhere at once. Logging out works offline as well: the
   /// tokens on the phone are deleted whatever the answer.

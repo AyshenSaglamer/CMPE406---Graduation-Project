@@ -77,6 +77,13 @@ services:
       # The first ADMIN, created at startup only while the database has none (FirstAdminSeeder). Empty: no seed.
       DIAMATE_ADMIN_EMAIL: ${DIAMATE_ADMIN_EMAIL:-}
       DIAMATE_ADMIN_PASSWORD: ${DIAMATE_ADMIN_PASSWORD:-}
+      # SMTP server for "Forgot password?". Empty MAIL_HOST: the app says that password reset is not available.
+      MAIL_HOST: ${MAIL_HOST:-}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-DiaMate <no-reply@diamate.example>}
+      MAIL_STARTTLS_REQUIRED: ${MAIL_STARTTLS_REQUIRED:-true}
     expose:
       - "8080"
     depends_on:
@@ -124,6 +131,15 @@ services:
       context: ./food-vision-service
     expose:
       - "8001"
+    restart: unless-stopped
+
+  # Development only (docker compose --profile dev-mail up -d): a mail server that delivers nothing and shows every
+  # email at http://localhost:8025. In .env: MAIL_HOST=mailpit, MAIL_PORT=1025, MAIL_STARTTLS_REQUIRED=false.
+  mailpit:
+    image: axllent/mailpit:v1.21
+    profiles: ["dev-mail"]
+    ports:
+      - "127.0.0.1:8025:8025"
     restart: unless-stopped
 
   database:
