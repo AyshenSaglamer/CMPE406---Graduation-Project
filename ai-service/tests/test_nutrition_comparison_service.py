@@ -187,3 +187,45 @@ def test_missing_nutrient_is_rejected():
             previous,
             current,
         )
+
+
+def test_averages_per_logged_day_are_compared():
+    previous = _summary(7, 9600, 1100, 500, 320)
+    previous["dailyAverages"] = {
+        "caloriesKcal": 1200,
+        "carbsG": 150,
+        "proteinG": 60,
+        "fatG": 40,
+    }
+    previous["daysWithMeals"] = 7
+    current = _summary(7, 3600, 450, 180, 120)
+    current["dailyAverages"] = {
+        "caloriesKcal": 1200,
+        "carbsG": 150,
+        "proteinG": 60,
+        "fatG": 40,
+    }
+    current["daysWithMeals"] = 3
+
+    result = compare_nutrition_periods(previous, current)
+
+    assert (
+        result["changes"]["caloriesKcal"]["direction"]
+        == "DECREASED"
+    )
+    assert (
+        result["dailyAverageChanges"]["caloriesKcal"][
+            "direction"
+        ]
+        == "UNCHANGED"
+    )
+    assert result["currentPeriod"]["daysWithMeals"] == 3
+
+
+def test_without_averages_only_the_totals_are_compared():
+    result = compare_nutrition_periods(
+        _summary(3, 1500, 180, 75, 60),
+        _summary(3, 1650, 162, 75, 66),
+    )
+
+    assert result["dailyAverageChanges"] == {}

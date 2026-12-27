@@ -47,6 +47,12 @@ def build_weekly_nutrition_summary(
         0,
     )
 
+    logged_days = sum(
+        1
+        for day in daily_nutrition
+        if day.get("mealCount", 0) > 0
+    )
+
     summary_messages = [
         (
             f"{meal_count} meal"
@@ -54,19 +60,23 @@ def build_weekly_nutrition_summary(
             "were included in the 7-day analysis."
         ),
         (
-            "Average daily energy recorded was "
+            f"Meals were logged on {logged_days} "
+            "of the 7 days."
+        ),
+        (
+            "Average energy on days with logged meals was "
             f"{daily_averages['caloriesKcal']:.2f} kcal."
         ),
         (
-            "Average daily carbohydrate recorded was "
+            "Average carbohydrate on days with logged meals was "
             f"{daily_averages['carbsG']:.2f} g."
         ),
         (
-            "Average daily protein recorded was "
+            "Average protein on days with logged meals was "
             f"{daily_averages['proteinG']:.2f} g."
         ),
         (
-            "Average daily fat recorded was "
+            "Average fat on days with logged meals was "
             f"{daily_averages['fatG']:.2f} g."
         ),
     ]

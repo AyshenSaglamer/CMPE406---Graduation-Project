@@ -499,6 +499,7 @@ def build_backend_nutrition_analysis(
         return analyze_nutrition_period(
             meal_logs=meal_logs,
             days=request.periodDays,
+            period_end=request.periodEnd,
         )
 
     except ValueError as exc:
@@ -588,6 +589,7 @@ def build_backend_weekly_nutrition_summary(
         nutrition_summary = analyze_nutrition_period(
             meal_logs=meal_logs,
             days=7,
+            period_end=request.periodEnd,
         )
 
         return build_weekly_nutrition_summary(
@@ -645,6 +647,7 @@ def build_backend_nutrition_patterns(
         nutrition_summary = analyze_nutrition_period(
             meal_logs=meal_logs,
             days=request.periodDays,
+            period_end=request.periodEnd,
         )
 
         return detect_nutrition_patterns(

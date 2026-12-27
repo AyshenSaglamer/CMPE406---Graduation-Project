@@ -151,6 +151,8 @@ class FakeBackend {
   /// patterns, response); missing = 200.
   final status = <String, int>{};
   Map<String, dynamic> response = sampleResponse();
+  Map<String, dynamic> analysisExtra = {};
+  Map<String, dynamic> comparisonExtra = {};
 
   late final client = MockClient((request) async {
     requests.add(request);
@@ -191,8 +193,10 @@ class FakeBackend {
     final days =
         int.tryParse(request.url.queryParameters['periodDays'] ?? '7') ?? 7;
     return switch (rest) {
-      'nutrition' => _json(200, sampleAnalysis(periodDays: days)),
-      'nutrition/comparison' => _json(200, sampleComparison()),
+      'nutrition' => _json(
+          200, {...sampleAnalysis(periodDays: days), ...analysisExtra}),
+      'nutrition/comparison' =>
+        _json(200, {...sampleComparison(), ...comparisonExtra}),
       'nutrition/weekly' => _json(200, sampleWeekly()),
       'nutrition/patterns' => _json(200, samplePatterns()),
       'meals/1/response' => _json(200, response),
@@ -270,6 +274,23 @@ void main() {
       expect(c.currentStart, '2026-12-08');
     });
 
+    test('comparison prefers the averages per logged day', () {
+      final json = sampleComparison()
+        ..['previousPeriod'] = {'daysWithMeals': 7}
+        ..['currentPeriod'] = {'daysWithMeals': 3}
+        ..['dailyAverageChanges'] = {
+          'caloriesKcal': change(1200, 1128, -6.0, 'DECREASED'),
+        };
+      final c = NutritionComparison.fromJson(json);
+
+      expect(c.perLoggedDay, isTrue);
+      expect(c.previousDays, 7);
+      expect(c.currentDays, 3);
+      expect(c.changes['caloriesKcal']!.current, 1128);
+      expect(NutritionComparison.fromJson(sampleComparison()).perLoggedDay,
+          isFalse);
+    });
+
     test('weekly summary and patterns drop blank sentences', () {
       expect(WeeklyNutritionSummary.fromJson(sampleWeekly()).messages,
           hasLength(2));
@@ -334,6 +355,26 @@ void main() {
     expect(paths.any((p) => p.endsWith('/nutrition/weekly')), isTrue);
     expect(paths.any((p) => p.endsWith('/nutrition/patterns?periodDays=7')),
         isTrue);
+  });
+
+  testWidgets('says how many days the averages count', (tester) async {
+    backend.analysisExtra = {'daysWithMeals': 3};
+    backend.comparisonExtra = {
+      'previousPeriod': {'daysWithMeals': 7},
+      'currentPeriod': {'daysWithMeals': 3},
+      'dailyAverageChanges': {
+        'caloriesKcal': change(1200, 1128, -6.0, 'DECREASED'),
+      },
+    };
+    await pumpScreen(tester);
+
+    expect(find.text('Average of the 3 days with logged meals'), findsOneWidget);
+    expect(
+      find.text('Average per day with logged meals (7 → 3 days logged)'),
+      findsOneWidget,
+    );
+    expect(find.text('1200 kcal → 1128 kcal'), findsOneWidget);
+    expect(find.text('6%'), findsOneWidget);
   });
 
   testWidgets('choosing 3 days asks for 3-day analyses', (tester) async {

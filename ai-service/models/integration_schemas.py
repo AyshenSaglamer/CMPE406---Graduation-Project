@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import List, Optional
 from uuid import UUID
 
@@ -214,6 +214,14 @@ class BackendNutritionAnalysisRequest(BaseModel):
         description=(
             "Nutrition analysis period. "
             "Supported values are 3 and 7 days."
+        ),
+    )
+
+    periodEnd: Optional[date] = Field(
+        default=None,
+        description=(
+            "Last day of the period. Without it the period "
+            "ends on the day of the latest meal."
         ),
     )
 class BackendNutritionComparisonRequest(BaseModel):

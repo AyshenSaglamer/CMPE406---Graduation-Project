@@ -258,8 +258,9 @@ void main() {
       startsWith('3 meals'),
     );
 
-    // "What changed?" compares with the 7 days before (pasta, rice).
-    await _waitFor(tester, find.textContaining('1210 kcal →'));
+    // "What changed?" compares the average per logged day with the 7 days
+    // before (pasta 650 kcal, rice 560 kcal).
+    await _waitFor(tester, find.textContaining('605 kcal →'));
 
     await _scrollTo(tester, find.text('Weekly summary'));
     await _waitFor(

@@ -61,7 +61,7 @@ class Nutrient {
 }
 
 class NutritionDay {
-  /// "2026-12-14" (the day of the meals in UTC, as the AI service groups them).
+  /// "2026-12-14" (the day of the meals in Turkey time).
   final String date;
   final int mealCount;
   final NutrientAmounts amounts;
@@ -79,6 +79,9 @@ class NutritionAnalysis {
   final String? startDate;
   final String? endDate;
   final int mealCount;
+
+  /// Days with a logged meal: [dailyAverages] is per such day.
+  final int? daysWithMeals;
   final List<NutritionDay> days;
   final NutrientAmounts totals;
   final NutrientAmounts dailyAverages;
@@ -92,6 +95,7 @@ class NutritionAnalysis {
     this.startDate,
     this.endDate,
     this.mealCount = 0,
+    this.daysWithMeals,
     this.days = const [],
     this.totals = const NutrientAmounts(),
     this.dailyAverages = const NutrientAmounts(),
@@ -105,6 +109,7 @@ class NutritionAnalysis {
       startDate: json['startDate'] as String?,
       endDate: json['endDate'] as String?,
       mealCount: _number(json['mealCount'])?.toInt() ?? 0,
+      daysWithMeals: _number(json['daysWithMeals'])?.toInt(),
       days: [
         for (final day in _list(json['dailyNutrition']))
           if (day is Map<String, dynamic> && day['date'] is String)
@@ -154,6 +159,14 @@ class NutritionComparison {
   final String? currentStart;
   final String? currentEnd;
 
+  /// Days with a logged meal in each period.
+  final int? previousDays;
+  final int? currentDays;
+
+  /// [changes] are averages per day with logged meals; false (an older AI
+  /// service): period totals, which also fall when fewer days were logged.
+  final bool perLoggedDay;
+
   /// By nutrient key (caloriesKcal, carbsG, proteinG, fatG).
   final Map<String, NutrientChange> changes;
   final bool incomplete;
@@ -165,6 +178,9 @@ class NutritionComparison {
     this.previousEnd,
     this.currentStart,
     this.currentEnd,
+    this.previousDays,
+    this.currentDays,
+    this.perLoggedDay = false,
     this.changes = const {},
     this.incomplete = false,
     this.disclaimer,
@@ -174,7 +190,9 @@ class NutritionComparison {
     final previous = _map(json['previousPeriod']);
     final current = _map(json['currentPeriod']);
     final changes = <String, NutrientChange>{};
-    _map(json['changes']).forEach((key, value) {
+    final averages = _map(json['dailyAverageChanges']);
+    final perLoggedDay = averages.isNotEmpty;
+    (perLoggedDay ? averages : _map(json['changes'])).forEach((key, value) {
       final change = _map(value);
       if (change.isEmpty) {
         return;
@@ -193,6 +211,9 @@ class NutritionComparison {
       previousEnd: previous['endDate'] as String?,
       currentStart: current['startDate'] as String?,
       currentEnd: current['endDate'] as String?,
+      previousDays: _number(previous['daysWithMeals'])?.toInt(),
+      currentDays: _number(current['daysWithMeals'])?.toInt(),
+      perLoggedDay: perLoggedDay,
       changes: changes,
       incomplete: _incomplete(json),
       disclaimer: json['disclaimer'] as String?,

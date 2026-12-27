@@ -206,7 +206,7 @@ class _PatientAlertsScreenState extends State<PatientAlertsScreen> {
             padding: const EdgeInsets.all(22),
             child: Text(
               onlyOpen
-                  ? 'No open alerts. Your recent readings are in range.'
+                  ? 'No open alerts. The ones you have seen are under All.'
                   : 'No alerts yet.',
               textAlign: TextAlign.center,
               style: const TextStyle(fontSize: 13, color: _muted),
